@@ -29,7 +29,10 @@ function Capsules.Clear()
 	folder():ClearAllChildren()
 end
 
-function Capsules.Spawn()
+function Capsules.Spawn(spawnFolder)
+	local point = Util.PickFreeSpawn(spawnFolder, { folder(), Workspace:FindFirstChild("ItemPickups") or folder() })
+	if not point then return end
+
 	local capsule = Instance.new("Part")
 	capsule.Name = "DNACapsule"
 	capsule.Shape = Enum.PartType.Ball
@@ -38,7 +41,7 @@ function Capsules.Spawn()
 	capsule.Color = Color3.fromRGB(120, 255, 180)
 	capsule.Anchored = true
 	capsule.CanCollide = false
-	capsule.Position = Util.RandomGroundPosition({ folder() }, 3)
+	capsule.Position = point.Position + Vector3.new(0, 3, 0)
 	capsule.Parent = folder()
 
 	local basePosition = capsule.Position

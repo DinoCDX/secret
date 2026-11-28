@@ -1,24 +1,15 @@
--- Visual helpers: per-block color gradients and noise, optional texture overlays, and lighting.
+-- Visual helpers: per-block color variation, optional texture overlays, and lighting.
 local Lighting = game:GetService("Lighting")
 local Config = require(game.ReplicatedStorage.Shared.Config)
 
 local Visuals = {}
-local rng = Random.new()
-
--- Picks a material and base color for one building
-function Visuals.BuildingLook()
-	local v = Config.Visuals
-	local material = v.Materials[rng:NextInteger(1, #v.Materials)]
-	local base = v.Palette[rng:NextInteger(1, #v.Palette)]
-	return material, base
-end
 
 -- Darker at the bottom, lighter at the top, with a little noise per block
 function Visuals.BlockColor(base, floor, floors)
 	local v = Config.Visuals
 	local t = floors > 1 and floor / (floors - 1) or 0
 	local shade = 0.8 + 0.2 * t
-	local noise = (rng:NextNumber() - 0.5) * 2 * v.ColorNoise
+	local noise = (math.random() - 0.5) * 2 * v.ColorNoise
 
 	return Color3.new(
 		math.clamp(base.R * shade + noise, 0, 1),

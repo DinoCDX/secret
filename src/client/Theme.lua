@@ -1,4 +1,7 @@
 -- Material 3 inspired dark theme: tonal surfaces, a single primary accent, and pill or rounded shapes.
+-- Also provides Scale(), which sizes the whole UI from the screen so phones and monitors share one layout.
+local Workspace = game:GetService("Workspace")
+
 local Theme = {}
 
 Theme.surface = Color3.fromRGB(20, 18, 24)
@@ -13,6 +16,17 @@ Theme.track = Color3.fromRGB(70, 66, 80)
 
 Theme.font = Enum.Font.GothamMedium
 Theme.fontBold = Enum.Font.GothamBold
+
+-- Design baseline is 1280 x 720 landscape. Portrait phones scale from their width instead.
+-- Returns a multiplier that every pixel size in the UI is multiplied by.
+function Theme.Scale()
+	local camera = Workspace.CurrentCamera
+	local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
+	if viewport.X < viewport.Y then
+		return math.clamp(viewport.X / 460, 0.75, 1.1)
+	end
+	return math.clamp(math.min(viewport.X / 1280, viewport.Y / 720), 0.7, 1.15)
+end
 
 function Theme.Round(instance, radius)
 	local corner = Instance.new("UICorner")

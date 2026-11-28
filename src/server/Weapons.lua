@@ -13,6 +13,7 @@ local Weapons = {}
 
 local ITEM_TYPES = { "Hammer", "RocketLauncher", "Dynamite" }
 local generation = 0
+local activeItemSpawns = nil
 
 local function pickupFolder()
 	local f = Workspace:FindFirstChild("ItemPickups")
@@ -261,6 +262,9 @@ local function spawnPickup(myGeneration)
 	local itemType = ITEM_TYPES[math.random(#ITEM_TYPES)]
 	local def = Config.Items[itemType]
 
+	local point = Util.PickFreeSpawn(activeItemSpawns, { pickupFolder(), Workspace:FindFirstChild("Capsules") or pickupFolder() })
+	if not point then return end
+
 	local part = Instance.new("Part")
 	part.Name = "ItemPickup"
 	part.Size = Vector3.new(2.5, 2.5, 2.5)
@@ -268,7 +272,7 @@ local function spawnPickup(myGeneration)
 	part.Material = Enum.Material.Neon
 	part.Anchored = true
 	part.CanCollide = false
-	part.Position = Util.RandomGroundPosition({ pickupFolder(), Workspace:FindFirstChild("Capsules") or pickupFolder() }, 2)
+	part.Position = point.Position + Vector3.new(0, 2.5, 0)
 	part:SetAttribute("ItemType", itemType)
 	part.Parent = pickupFolder()
 
@@ -297,7 +301,8 @@ local function spawnPickup(myGeneration)
 	):Play()
 end
 
-function Weapons.SpawnPickups(count)
+function Weapons.SpawnPickups(count, spawnFolder)
+	activeItemSpawns = spawnFolder
 	for _ = 1, count do
 		spawnPickup(generation)
 	end

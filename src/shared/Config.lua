@@ -1,4 +1,4 @@
--- Every tunable number and visual setting lives here.
+-- Every tunable number and visual setting lives here. The city layout itself lives in CityPlan.lua.
 local Config = {
 	-- Rounds
 	MinPlayers = 1,
@@ -7,31 +7,22 @@ local Config = {
 
 	-- Sky map
 	MapOrigin = Vector3.new(0, 500, 0),
-	CeilingHeight = 150,
+	CeilingHeight = 200,
 	KillDepth = 60,
 
-	-- City layout. Grid is 7x7 blocks of districts. Ground covers the grid plus a margin.
-	BuildingGridSize = 9,
-	BuildingSpacing = 40,
-	MapGroundSize = 400,
-	BlockSize = 8,
+	-- City scale. A cell is one square of the plan. Roads run along cell edges.
+	CellSize = 120,
+	MapGroundSize = 1200,
+	BlockSize = 10, -- one building block, which is also one storey
 	BlockHealth = 100,
 	GlassHealth = 25,
 	CrateHealth = 40,
-	LitWindowChance = 0.2,
-	RooftopUnitChance = 0.6,
 
-	-- Street props
-	CannonCount = 8,
-	CannonTurretHealth = 160,
-	CannonBarrelHealth = 120,
-	CarChance = 0.35,
+	-- Vehicles and explosives
 	CarHealth = 80,
-	TankerChance = 0.08,
 	TankerHealth = 250,
 	TankerRadius = 22,
 	TankerDamage = 350,
-	BarrelChance = 0.15,
 	BarrelHealth = 50,
 	BarrelRadius = 10,
 	BarrelDamage = 90,
@@ -50,7 +41,7 @@ local Config = {
 	ShadowsEnabled = false,
 	MaxActiveDebris = 150,
 	DebrisLifetime = 5,
-	DebrisShrinkTime = 1.2,  -- pieces shrink to nothing over this many seconds before they are removed
+	DebrisShrinkTime = 1.2, -- pieces shrink to nothing over this many seconds before they are removed
 	MaxCapsules = 12,
 
 	-- DNA capsules
@@ -60,14 +51,13 @@ local Config = {
 	ItemPickupCount = 12,
 	ItemRespawnTime = 20,
 
-	-- Player base values (upgrades multiply these)
-	BaseWalkSpeed = 16,
+	-- Player base values (upgrades multiply these). Walk speed is raised to suit the larger city.
+	BaseWalkSpeed = 20,
 	BaseJumpPower = 50,
 	BaseMaxHealth = 100,
 	MaxUpgradeBonus = 3.0,
 
-	-- Jump pads
-	JumpPadCount = 16,
+	-- Jump pads (positions come from CityPlan)
 	JumpPadForce = 120,
 	JumpPadHorizontal = 45,
 	JumpPadCooldown = 0.6,
@@ -88,9 +78,11 @@ local Config = {
 	CannonCooldown = 2,
 	CannonBaseRadius = 12,
 	CannonBaseDamage = 120,
-	CannonMaxRange = 300,
+	CannonMaxRange = 340,
 	CannonMinElevation = -10,
 	CannonMaxElevation = 60,
+	CannonTurretHealth = 160,
+	CannonBarrelHealth = 120,
 
 	-- Explosion push
 	SelfBlastForce = 150,

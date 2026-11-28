@@ -73,7 +73,7 @@ local function runRound()
 	Cannons.Setup(currentMap)
 	Capsules.Clear()
 	Weapons.Reset()
-	Weapons.SpawnPickups(Config.ItemPickupCount)
+	Weapons.SpawnPickups(Config.ItemPickupCount, currentMap:FindFirstChild("ItemSpawns"))
 
 	roundActive = true
 	for _, player in ipairs(Players:GetPlayers()) do
@@ -87,7 +87,7 @@ local function runRound()
 	while os.clock() < endTime do
 		if os.clock() >= nextCapsule then
 			if Capsules.Count() < Config.MaxCapsules then
-				Capsules.Spawn()
+				Capsules.Spawn(currentMap:FindFirstChild("CapsuleSpawns"))
 			end
 			nextCapsule = os.clock() + Config.CapsuleSpawnInterval
 		end

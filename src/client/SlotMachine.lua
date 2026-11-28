@@ -1,23 +1,22 @@
 -- Upgrade reel: a banner that drops from the top of the screen with three reels
--- (stat, tier, amount) that spin and stop one after another.
+-- (stat, tier, amount) that spin and stop one after another. Sized from the screen, like the HUD.
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Theme = require(script.Parent.Theme)
 
 local SlotMachine = {}
 
 local player = Players.LocalPlayer
-local ROW_H = 54
-local REEL_W = 120
 local ROWS = 18
-local BANNER_W = 3 * REEL_W + 40
-local BANNER_H = ROW_H + 58
-local HIDDEN_Y = -BANNER_H - 20
-local SHOWN_Y = 14
 
-local gui, banner, reelHolder, subtitle, stroke
+local scale = 1
+local ROW_H, REEL_W, BANNER_W, BANNER_H, HIDDEN_Y, SHOWN_Y
+
+local gui, banner, reelHolder, subtitle, stroke, title
+local builtScale = nil
 local busy = false
 
 local statNames = {}
@@ -25,6 +24,10 @@ for name in pairs(Config.UpgradeStats) do
 	table.insert(statNames, name)
 end
 table.sort(statNames)
+
+local function px(n)
+	return math.max(1, math.round(n * scale))
+end
 
 local function findTier(name)
 	for _, tier in ipairs(Config.Tiers) do
@@ -39,8 +42,29 @@ local function randomTier()
 	return Config.Tiers[math.random(#Config.Tiers)]
 end
 
+local function statDef(name)
+	return Config.UpgradeStats[name] or Config.HammerMods[name]
+end
+
+local function computeLayout()
+	scale = Theme.Scale()
+	ROW_H = px(54)
+	REEL_W = px(120)
+	local banner = 3 * REEL_W + px(40)
+	local viewportX = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.X or 1280
+	BANNER_W = math.min(banner, viewportX - 24)
+	BANNER_H = ROW_H + px(58)
+	HIDDEN_Y = -BANNER_H - px(20)
+	SHOWN_Y = px(14)
+end
+
 local function ensureGui()
-	if gui then return end
+	local currentScale = Theme.Scale()
+	if gui and builtScale and math.abs(currentScale - builtScale) < 0.01 then return end
+	if gui then gui:Destroy() end
+
+	computeLayout()
+	builtScale = scale
 
 	gui = Instance.new("ScreenGui")
 	gui.Name = "UpgradeReel"
@@ -52,43 +76,40 @@ local function ensureGui()
 	banner.Name = "Banner"
 	banner.AnchorPoint = Vector2.new(0.5, 0)
 	banner.Position = UDim2.new(0.5, 0, 0, HIDDEN_Y)
-	banner.Size = UDim2.new(0, BANNER_W, 0, BANNER_H)
+	banner.Size = UDim2.fromOffset(BANNER_W, BANNER_H)
 	banner.BackgroundColor3 = Color3.fromRGB(32, 29, 38)
 	banner.BackgroundTransparency = 0.05
 	banner.BorderSizePixel = 0
 	banner.Parent = gui
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 28)
-	corner.Parent = banner
+	Theme.Round(banner, px(28))
 
 	stroke = Instance.new("UIStroke")
 	stroke.Thickness = 2
 	stroke.Color = Color3.fromRGB(208, 188, 255)
 	stroke.Parent = banner
 
-	local title = Instance.new("TextLabel")
+	title = Instance.new("TextLabel")
 	title.BackgroundTransparency = 1
-	title.Position = UDim2.new(0, 0, 0, 6)
-	title.Size = UDim2.new(1, 0, 0, 16)
+	title.Position = UDim2.new(0, 0, 0, px(6))
+	title.Size = UDim2.new(1, 0, 0, px(16))
 	title.Font = Enum.Font.GothamBold
-	title.TextSize = 13
+	title.TextSize = math.max(10, px(13))
 	title.TextColor3 = Color3.fromRGB(208, 188, 255)
 	title.Text = "DNA UPGRADE"
 	title.Parent = banner
 
 	reelHolder = Instance.new("Frame")
 	reelHolder.BackgroundTransparency = 1
-	reelHolder.Position = UDim2.new(0, 0, 0, 26)
+	reelHolder.Position = UDim2.new(0, 0, 0, px(26))
 	reelHolder.Size = UDim2.new(1, 0, 0, ROW_H)
 	reelHolder.Parent = banner
 
 	subtitle = Instance.new("TextLabel")
 	subtitle.BackgroundTransparency = 1
-	subtitle.Position = UDim2.new(0, 0, 1, -24)
-	subtitle.Size = UDim2.new(1, 0, 0, 18)
+	subtitle.Position = UDim2.new(0, 0, 1, -px(24))
+	subtitle.Size = UDim2.new(1, 0, 0, px(18))
 	subtitle.Font = Enum.Font.GothamMedium
-	subtitle.TextSize = 13
+	subtitle.TextSize = math.max(10, px(13))
 	subtitle.TextColor3 = Color3.fromRGB(200, 200, 210)
 	subtitle.Text = ""
 	subtitle.Parent = banner
@@ -96,7 +117,7 @@ end
 
 -- Builds one reel: a clipped window with a vertical strip of rows. The last row is the result.
 local function makeReel(index, texts, colors)
-	local x = 10 + (index - 1) * (REEL_W + 10)
+	local x = px(10) + (index - 1) * (REEL_W + px(10))
 
 	local window = Instance.new("Frame")
 	window.Position = UDim2.new(0, x, 0, 0)
@@ -105,10 +126,7 @@ local function makeReel(index, texts, colors)
 	window.ClipsDescendants = true
 	window.BorderSizePixel = 0
 	window.Parent = reelHolder
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 8)
-	corner.Parent = window
+	Theme.Round(window, px(8))
 
 	local strip = Instance.new("Frame")
 	strip.BackgroundTransparency = 1
@@ -160,7 +178,7 @@ function SlotMachine.Play(statName, tierName, amount)
 		amountTexts[k] = string.format("+%d%%", math.random(5, 90))
 	end
 
-	statTexts[ROWS] = (Config.UpgradeStats[statName] or Config.HammerMods[statName]).label
+	statTexts[ROWS] = statDef(statName).label
 	tierTexts[ROWS] = string.upper(tier.name)
 	tierColors[ROWS] = tier.color
 	amountTexts[ROWS] = string.format("+%d%%", math.floor(amount * 100 + 0.5))
@@ -169,12 +187,10 @@ function SlotMachine.Play(statName, tierName, amount)
 	local s2 = makeReel(2, tierTexts, tierColors)
 	local s3 = makeReel(3, amountTexts, nil)
 
-	-- Drop in from the top of the screen
 	TweenService:Create(banner, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
 		{ Position = UDim2.new(0.5, 0, 0, SHOWN_Y) }):Play()
 	task.wait(0.4)
 
-	-- Reels stop one after another
 	spin(s1, 1.2)
 	task.wait(0.25)
 	spin(s2, 1.5)
@@ -182,9 +198,8 @@ function SlotMachine.Play(statName, tierName, amount)
 	spin(s3, 1.8)
 	task.wait(1.9)
 
-	-- Result: colored outline and subtitle
 	stroke.Color = tier.color
-	subtitle.Text = string.format("%s %s  |  %s upgrade", string.upper(tier.name), (Config.UpgradeStats[statName] or Config.HammerMods[statName]).label, string.upper(tier.name))
+	subtitle.Text = string.format("%s %s  |  %s upgrade", string.upper(tier.name), statDef(statName).label, string.upper(tier.name))
 	subtitle.TextColor3 = tier.color
 
 	task.wait(1.8)

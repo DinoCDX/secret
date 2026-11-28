@@ -1,26 +1,30 @@
--- Shared server helpers: street positions and per-player rate limiting for remotes.
-local Workspace = game:GetService("Workspace")
-local Config = require(game.ReplicatedStorage.Shared.Config)
-
+-- Shared server helpers: picking hand-placed spawn points and per-player rate limiting for remotes.
 local Util = {}
 
--- Random point on the city surface (or on a roof), ignoring the given folders.
--- Casts down from just below the ceiling so it never hits the sealing ceiling.
-function Util.RandomGroundPosition(ignoreFolders, height)
-	local origin = Config.MapOrigin
-	local half = Config.MapGroundSize / 2 - 20
-	local x = math.random(-half, half)
-	local z = math.random(-half, half)
+-- Picks a random point from a spawn folder that has no pickup or capsule within a few studs of it.
+-- Points come from the city plan, so the choice is always one of the designed locations.
+function Util.PickFreeSpawn(spawnFolder, occupiedFolders)
+	if not spawnFolder then return nil end
 
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = ignoreFolders or {}
-
-	local result = Workspace:Raycast(origin + Vector3.new(x, 100, z), Vector3.new(0, -200, 0), params)
-	if result then
-		return result.Position + Vector3.new(0, height or 3, 0)
+	local free = {}
+	for _, point in ipairs(spawnFolder:GetChildren()) do
+		local blocked = false
+		for _, folder in ipairs(occupiedFolders) do
+			for _, child in ipairs(folder:GetChildren()) do
+				if (child.Position - point.Position).Magnitude < 4 then
+					blocked = true
+					break
+				end
+			end
+			if blocked then break end
+		end
+		if not blocked then
+			table.insert(free, point)
+		end
 	end
-	return origin + Vector3.new(x, height or 3, z)
+
+	if #free == 0 then return nil end
+	return free[math.random(#free)]
 end
 
 local lastCall = {}
