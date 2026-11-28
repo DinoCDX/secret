@@ -1,11 +1,9 @@
--- Server-authoritative explosions. Blocks break with Voronoi-style fracture, explosives chain,
--- blocks above a blast collapse, players are knocked back or ragdolled, and the attacker
--- is rocket-launched by their own close blasts.
---
--- Options: Kind ("Default", "Rocket", "Smash") controls visuals.
---          NoSelfPush stops the attacker from being launched by their own blast.
+-- Server-authoritative explosions. Blocks break with Voronoi-style fracture and their pieces shrink away.
+-- Damaged blocks darken, explosives chain, blocks above a blast collapse, and players are knocked back,
+-- damaged (reduced by Armor), or ragdolled.
 local Workspace = game:GetService("Workspace")
 local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 
@@ -17,6 +15,19 @@ local Ragdoll = require(script.Parent.Ragdoll)
 local Destruction = {}
 
 local debrisQueue = {}
+
+-- Tweens a piece down to nothing just before it is removed
+local function shrinkAway(part, delay)
+	task.delay(delay, function()
+		if not part.Parent then return end
+		part.CanCollide = false
+		TweenService:Create(
+			part,
+			TweenInfo.new(Config.DebrisShrinkTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+			{ Size = Vector3.new(0.05, 0.05, 0.05), Transparency = 1 }
+		):Play()
+	end)
+end
 
 local function trackDebris(part)
 	table.insert(debrisQueue, part)
@@ -32,11 +43,22 @@ local function trackDebris(part)
 		oldest:Destroy()
 	end
 
+	shrinkAway(part, Config.DebrisLifetime - Config.DebrisShrinkTime)
 	Debris:AddItem(part, Config.DebrisLifetime)
 end
 
--- Voronoi-style fracture. Random seed points are placed inside the part. A grid of samples
--- is assigned to its nearest seed, and each seed's samples become one shard. Shards fly outward.
+-- Each shard gets a slightly different brightness, so Voronoi cells read as separate pieces
+local function jitterColor(color)
+	local k = 0.82 + math.random() * 0.3
+	return Color3.new(
+		math.clamp(color.R * k, 0, 1),
+		math.clamp(color.G * k, 0, 1),
+		math.clamp(color.B * k, 0, 1)
+	)
+end
+
+-- Voronoi-style fracture: seeds sit inside the part, a sample grid is assigned to the nearest seed,
+-- and each seed's samples become one shard that drops out of the part.
 local function fracture(part, origin, seedCount)
 	local size = part.Size
 	local res = Config.FragmentGrid
@@ -98,7 +120,7 @@ local function fracture(part, origin, seedCount)
 			local shard = Instance.new("Part")
 			shard.Name = "Shard"
 			shard.Size = shardSize
-			shard.Color = part.Color
+			shard.Color = jitterColor(part.Color)
 			shard.Material = part.Material
 			shard.Transparency = part.Transparency
 			shard.CFrame = CFrame.new(worldPos) * part.CFrame.Rotation
@@ -106,11 +128,11 @@ local function fracture(part, origin, seedCount)
 
 			local away = worldPos - origin
 			local dir = away.Magnitude > 0.01 and away.Unit or Vector3.yAxis
-			shard.AssemblyLinearVelocity = dir * math.random(20, 50) + Vector3.new(0, math.random(5, 18), 0)
+			shard.AssemblyLinearVelocity = dir * math.random(8, 22) + Vector3.new(0, math.random(2, 8), 0)
 			shard.AssemblyAngularVelocity = Vector3.new(
-				math.random(-12, 12),
-				math.random(-12, 12),
-				math.random(-12, 12)
+				math.random(-8, 8),
+				math.random(-8, 8),
+				math.random(-8, 8)
 			)
 
 			trackDebris(shard)
@@ -130,11 +152,19 @@ local function breakBlock(part, origin)
 	fracture(part, origin, count)
 end
 
+-- Darkens a damaged part once, so it's visible which blocks are close to breaking
+local function markDamaged(part)
+	if part:GetAttribute("Cracked") then return end
+	part:SetAttribute("Cracked", true)
+	part.Color = part.Color:Lerp(Color3.new(0.08, 0.08, 0.08), 0.35)
+end
+
+-- Options: Kind ("Default", "Rocket", "Smash") controls visuals.
+--          NoSelfPush stops the attacker from being launched by their own blast.
 function Destruction.Explode(position, radius, damage, attacker, options)
 	options = options or {}
 	local kind = options.Kind or "Default"
 
-	-- Engine explosion for the visual layer only. BlastPressure is zero, so damage comes from this code.
 	if kind ~= "Smash" then
 		local explosion = Instance.new("Explosion")
 		explosion.Position = position
@@ -167,6 +197,11 @@ function Destruction.Explode(position, radius, damage, attacker, options)
 					part:SetAttribute("LastAttackerId", attacker.UserId)
 				end
 
+				local maxHealth = part:GetAttribute("MaxHealth") or Config.BlockHealth
+				if health > 0 and health < maxHealth * 0.5 then
+					markDamaged(part)
+				end
+
 				if health <= 0 then
 					if isExplosive then
 						part:SetAttribute("Broken", true)
@@ -191,7 +226,6 @@ function Destruction.Explode(position, radius, damage, attacker, options)
 		end
 	end
 
-	-- Explosives that went off: fracture them, then detonate deferred to avoid deep recursion
 	for _, d in ipairs(detonations) do
 		fracture(d.part, d.position, Config.FragmentCounts.Explosive)
 		local attackerPlayer = d.attackerId and Players:GetPlayerByUserId(d.attackerId) or nil
@@ -206,7 +240,6 @@ function Destruction.Explode(position, radius, damage, attacker, options)
 		end
 	end
 
-	-- Push and damage characters
 	for character in pairs(hitCharacters) do
 		local isSelf = character == attackerCharacter
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -230,7 +263,8 @@ function Destruction.Explode(position, radius, damage, attacker, options)
 					local impulse = horizontal.Unit * Config.PlayerKnockback * closeness
 						+ Vector3.yAxis * Config.PlayerKnockback * 0.4 * closeness
 
-					humanoid:TakeDamage(Config.PlayerBlastDamage * closeness)
+					local armor = victim and Stats.GetMultiplier(victim, "Armor") or 1
+					humanoid:TakeDamage(Config.PlayerBlastDamage * closeness / armor)
 
 					local ragdolled = false
 					if closeness >= Config.RagdollMinCloseness then

@@ -5,29 +5,26 @@ local Config = {
 	RoundLength = 150,
 	IntermissionLength = 15,
 
-	-- Sky map: the city floats here, sealed by walls and a ceiling
+	-- Sky map
 	MapOrigin = Vector3.new(0, 500, 0),
-	CeilingHeight = 150,         -- height above the city ground
-	KillDepth = 60,              -- safety kill plane below the city
+	CeilingHeight = 150,
+	KillDepth = 60,
 
-	-- City layout
-	MapGroundSize = 400,
-	BuildingGridSize = 5,
+	-- City layout. Grid is 7x7 blocks of districts. Ground covers the grid plus a margin.
+	BuildingGridSize = 7,
 	BuildingSpacing = 40,
-	BuildingWidth = 4,
-	BuildingDepth = 4,
-	BuildingMinFloors = 3,
-	BuildingMaxFloors = 7,
-	BlockSize = 6,
+	MapGroundSize = 340,
+	BlockSize = 8,
 	BlockHealth = 100,
-	GlassChance = 0.6,
 	GlassHealth = 25,
 	CrateHealth = 40,
 	LitWindowChance = 0.2,
 	RooftopUnitChance = 0.6,
 
 	-- Street props
-	CannonCount = 4,
+	CannonCount = 6,
+	CannonTurretHealth = 160,
+	CannonBarrelHealth = 120,
 	CarChance = 0.35,
 	CarHealth = 80,
 	TankerChance = 0.08,
@@ -40,33 +37,42 @@ local Config = {
 	BarrelDamage = 90,
 
 	-- Breaking
-	FragmentGrid = 3,            -- sample resolution for Voronoi-style fracture
-	FragmentCounts = {           -- seeds (pieces) per material when it breaks
-		Concrete = 7,
-		Glass = 9,
-		Wood = 6,
-		Metal = 8,
+	FragmentGrid = 3,
+	FragmentCounts = {
+		Concrete = 6,
+		Glass = 8,
+		Wood = 5,
+		Metal = 7,
 		Explosive = 8,
 	},
 
-	-- DNA capsules (each pickup rolls one upgrade)
-	CapsuleSpawnInterval = 12,
-	MaxCapsules = 15,
+	-- Performance
+	ShadowsEnabled = false,
+	MaxActiveDebris = 150,
+	DebrisLifetime = 5,
+	DebrisShrinkTime = 1.2,  -- pieces shrink to nothing over this many seconds before they are removed
+	MaxCapsules = 12,
 
-	-- Items found around the city
-	ItemPickupCount = 8,
+	-- DNA capsules
+	CapsuleSpawnInterval = 12,
+
+	-- Items
+	ItemPickupCount = 10,
 	ItemRespawnTime = 20,
 
-	-- Movement base values (upgrades multiply these)
+	-- Player base values (upgrades multiply these)
 	BaseWalkSpeed = 16,
 	BaseJumpPower = 50,
+	BaseMaxHealth = 100,
 	MaxUpgradeBonus = 3.0,
 
-	-- Mounted cannons
+	-- Cannons
 	CannonCooldown = 2,
 	CannonBaseRadius = 12,
 	CannonBaseDamage = 120,
 	CannonMaxRange = 300,
+	CannonMinElevation = -10,
+	CannonMaxElevation = 60,
 
 	-- Explosion push
 	SelfBlastForce = 150,
@@ -79,15 +85,16 @@ local Config = {
 	RagdollMinCloseness = 0.25,
 	SabotageScore = 25,
 
-	-- Debris
-	MaxActiveDebris = 400,
-	DebrisLifetime = 6,
-
+	-- Upgrades. base = bonus for a Common roll. Tiers multiply this.
 	UpgradeStats = {
 		Speed = { label = "SPEED", base = 0.10 },
 		JumpHeight = { label = "JUMP", base = 0.12 },
 		RagdollTime = { label = "RAGDOLL", base = 0.15 },
 		BlastPower = { label = "BLAST", base = 0.12 },
+		BlastRadius = { label = "RADIUS", base = 0.10 },
+		Health = { label = "HEALTH", base = 0.15 },
+		Armor = { label = "ARMOR", base = 0.12 },
+		Haste = { label = "HASTE", base = 0.08 },
 	},
 
 	Tiers = {
@@ -129,8 +136,7 @@ local Config = {
 	},
 
 	Visuals = {
-		-- Paste rbxassetid:// IDs of textures YOU uploaded to Roblox (Studio > Asset Manager).
-		-- Leave a value empty to skip that overlay.
+		-- Paste rbxassetid:// IDs of textures you uploaded to Roblox. Empty values are skipped.
 		TextureIds = {
 			Stud = "",
 			Noise = "",
@@ -139,22 +145,6 @@ local Config = {
 		StudsPerTile = 4,
 		NoiseChance = 0.35,
 		ColorNoise = 0.05,
-		Palette = {
-			Color3.fromRGB(205, 195, 175),
-			Color3.fromRGB(150, 160, 178),
-			Color3.fromRGB(176, 108, 88),
-			Color3.fromRGB(118, 128, 118),
-			Color3.fromRGB(212, 200, 125),
-			Color3.fromRGB(138, 118, 160),
-			Color3.fromRGB(96, 110, 124),
-		},
-		Materials = {
-			Enum.Material.Concrete,
-			Enum.Material.Brick,
-			Enum.Material.Granite,
-			Enum.Material.Slate,
-			Enum.Material.SmoothPlastic,
-		},
 	},
 }
 

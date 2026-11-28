@@ -55,7 +55,7 @@ function Visuals.SetupLighting()
 	Lighting.OutdoorAmbient = Color3.fromRGB(110, 115, 130)
 	Lighting.EnvironmentDiffuseScale = 0.6
 	Lighting.EnvironmentSpecularScale = 0.4
-	Lighting.GlobalShadows = true
+	Lighting.GlobalShadows = false
 
 	local atmosphere = ensure("Atmosphere")
 	atmosphere.Density = 0.32

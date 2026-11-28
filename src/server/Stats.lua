@@ -1,4 +1,6 @@
--- Destruction score (leaderboard) and upgrade bonuses from DNA capsules.
+-- Player stats: Destruction score, upgrade bonuses, and movement and health from upgrades.
+-- Updates are batched: Notify marks a player dirty, and the flush sends one update per frame.
+local RunService = game:GetService("RunService")
 local Config = require(game.ReplicatedStorage.Shared.Config)
 local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
 
@@ -9,6 +11,8 @@ for name in pairs(Config.UpgradeStats) do
 	table.insert(STAT_NAMES, name)
 end
 table.sort(STAT_NAMES)
+
+local dirty = {}
 
 local function getDestructionValue(player)
 	local folder = player:FindFirstChild("leaderstats")
@@ -24,7 +28,7 @@ function Stats.GetMultiplier(player, stat)
 	return 1 + math.min(bonus, Config.MaxUpgradeBonus)
 end
 
-function Stats.Notify(player)
+local function sendStats(player)
 	local destruction = getDestructionValue(player)
 	local multipliers = {}
 	for _, name in ipairs(STAT_NAMES) do
@@ -36,7 +40,20 @@ function Stats.Notify(player)
 	})
 end
 
--- Applies speed and jump from upgrades. A mounted player can't move.
+function Stats.Notify(player)
+	dirty[player] = true
+end
+
+RunService.Heartbeat:Connect(function()
+	for player in pairs(dirty) do
+		dirty[player] = nil
+		if player.Parent then
+			sendStats(player)
+		end
+	end
+end)
+
+-- Applies speed, jump, and max health from upgrades. A mounted player can't move.
 function Stats.ApplyCharacter(player)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -50,6 +67,15 @@ function Stats.ApplyCharacter(player)
 
 	humanoid.WalkSpeed = Config.BaseWalkSpeed * Stats.GetMultiplier(player, "Speed")
 	humanoid.JumpPower = Config.BaseJumpPower * Stats.GetMultiplier(player, "JumpHeight")
+
+	local newMax = Config.BaseMaxHealth * Stats.GetMultiplier(player, "Health")
+	local oldMax = humanoid.MaxHealth
+	if math.abs(newMax - oldMax) > 0.01 then
+		humanoid.MaxHealth = newMax
+		if humanoid.Health > 0 then
+			humanoid.Health = math.min(newMax, humanoid.Health + (newMax - oldMax))
+		end
+	end
 end
 
 function Stats.Setup(player)
@@ -76,6 +102,7 @@ function Stats.GetDestruction(player)
 	return destruction and destruction.Value or 0
 end
 
+-- Picks a random upgrade stat and a tier weighted by rarity
 function Stats.RollUpgrade()
 	local stat = STAT_NAMES[math.random(#STAT_NAMES)]
 

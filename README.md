@@ -1,62 +1,61 @@
 # Destruction Simulator Reborn
 
-A round-based destruction game set in a sealed city floating in the sky. Players wait in a lobby,
-get dropped into the city, blast it apart with cannons, held items, and explosives, collect DNA
-capsules for upgrades, and ragdoll each other.
+A round-based destruction game set in a sealed sky city. Players wait in a lobby, get dropped into
+the city, and blast it apart with cannons, held items, and explosives while upgrading with DNA capsules.
+
+## What's new in this version
+
+- **Shards shrink to nothing.** Pieces scale down and fade out before they're removed.
+- **Upgrade reel at the top.** The DNA upgrade banner drops from the top of the screen, and three
+  reels (stat, tier, amount) stop one after another.
+- **New HUD.** A round bar at the top, standings on the right, an upgrade panel with bars at the
+  bottom-left, a held-item panel with ammo and cooldown at the bottom-right, and a crosshair while
+  mounted.
+- **Four new upgrades:** Health, Armor (less damage from blasts), Haste (shorter item and cannon
+  cooldowns), and Radius (bigger blasts). Eight stats total.
+- **Bigger map.** The city is now 7 by 7 blocks instead of 5 by 5.
+- **Script improvements:**
+  - Stat updates are batched to one per frame instead of one per hit.
+  - Client remotes are rate-limited on the server.
+  - Player data is cleared when players leave.
+  - Upgrade and cooldown code is shared, so new stats only need a config entry.
 
 ## Project layout
 
     default.project.json          Rojo project
-    src/shared/Config.lua         All tunable numbers, tiers, items, sky position, and visuals
+    src/shared/Config.lua         All tunable numbers, upgrades, tiers, and items
     src/shared/Remotes.lua        RemoteEvents
-    src/server/init.server.lua    Entry point and remote routing
-    src/server/Rounds.lua         Lobby, round loop, teleporting players into the city
-    src/server/MapBuilder.lua     Sky city, sealed walls and ceiling, lobby, props, lamps, trees
-    src/server/Visuals.lua        Color gradients, noise, texture overlays, lighting
-    src/server/Destruction.lua    Voronoi-style fracture, explosives, chain reactions, knockback
-    src/server/Cannons.lua        Mounting and firing street cannons
+    src/server/init.server.lua    Entry point and rate-limited remote routing
+    src/server/Rounds.lua         Lobby, round loop, city teleporting
+    src/server/MapBuilder.lua     Districts, sealed boundary, lobby, props, cannons
+    src/server/Cannons.lua        Mounting, aiming, firing, destruction checks
+    src/server/Destruction.lua    Voronoi fracture, shrinking debris, explosives, damage
     src/server/Weapons.lua        Hammer, Rocket Launcher, Dynamite
     src/server/Capsules.lua       DNA capsules and upgrade rolls
-    src/server/Stats.lua          Destruction score and upgrade application
-    src/server/Ragdoll.lua        Ragdoll with cooldown and server-owned physics
-    src/server/Util.lua           Shared helpers (street position lookup)
-    src/client/init.client.lua    HUD, input, launches, wiring
+    src/server/Stats.lua          Upgrade bonuses, batched stat updates, health and speed
+    src/server/Visuals.lua        Colors, texture overlays, lighting
+    src/server/Ragdoll.lua        Ragdoll with cooldown
+    src/server/Util.lua           Street positions and remote rate limiting
+    src/client/init.client.lua    Entry point: input, aim, launches
+    src/client/Hud.lua            HUD panels
     src/client/Effects.lua        Explosion visuals and camera shake
-    src/client/SlotMachine.lua    Upgrade reel
-
-## Setup
-
-Use the Rojo steps from the earlier guide. Run `rojo serve` in this folder and connect from Studio.
-
-## Map
-
-- The city sits at `Config.MapOrigin` (y = 500). The lobby is at the origin.
-- Walls and a ceiling seal the city. A kill plane sits below it as a safety net.
-- Round start teleports every player to a random street spawn in the city.
-
-## Breaking
-
-Blocks break with Voronoi-style fracture. Random seed points are placed in each block, every
-sample is assigned to its nearest seed, and each seed becomes one shard. Piece counts are set in
-`Config.FragmentCounts` per material.
-
-## Adding textures
-
-1. Upload PNGs as Decals in Studio's Asset Manager.
-2. Paste the `rbxassetid://` IDs into `Config.Visuals.TextureIds`.
-3. Rebuild the round. Empty values are skipped.
+    src/client/SlotMachine.lua    Top-of-screen upgrade reel
 
 ## Testing checklist
 
-- The lobby loads, and everyone is sent into the city when the round starts.
-- The city is sealed: you can't leave the walls or pass through the ceiling.
-- Blocks break into irregular, Voronoi-shaped shards instead of simple boxes.
-- Windows, ledges, lamps, trees, and lit windows show up around the city.
-- Cannons, tankers, barrels, hammer, rockets, and dynamite still work.
+- Shards shrink away instead of popping out of existence.
+- The upgrade banner drops from the top of the screen, and the three reels stop in order.
+- The HUD shows the round phase, standings, eight upgrade bars, and the held item's ammo and cooldown.
+- Health, Armor, Haste, and Radius each change the matching gameplay value.
+- The map is 7 by 7 blocks. Check frame rate with several players.
+
+## Performance notes
+
+The bigger map has roughly twice the parts of the last version. If it's laggy, set
+`BuildingGridSize` back to 5 and set `MapGroundSize` to 240. You can also lower `MaxActiveDebris`
+or set `ShadowsEnabled` to false in `Config.lua`.
 
 ## Known limits
 
-- Roblox has no built-in Voronoi mesh fracture for Parts. The shards are boxes fitted to Voronoi
-  regions, which look irregular but aren't exact convex cells. True cells would need EditableMesh.
-- Many breakable parts and lights can lower frame rates. Test with 10+ players.
-- Texture overlays need uploaded images.
+- Voronoi shards are boxes fitted to Voronoi regions, not exact convex cells.
+- The mounted crosshair and cannon aim are sent 10 times a second, so very fast mouse movement may look slightly choppy to other players.

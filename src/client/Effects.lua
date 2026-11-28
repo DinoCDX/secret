@@ -154,8 +154,8 @@ local function rocket(position, r)
 	tween(smoke, 1.4, { Size = Vector3.one * r * 2.8, Transparency = 1 }, Enum.EasingStyle.Sine)
 
 	groundRing(position, r, Color3.fromRGB(255, 200, 120))
-	sparks(position, 70)
-	smokePuff(position, 25, r)
+	sparks(position, 30)
+	smokePuff(position, 10, r)
 	shakeFor(position, r, 1.8)
 end
 
@@ -179,8 +179,8 @@ local function standard(position, r)
 	light.Parent = anchor
 	tween(light, 0.5, { Brightness = 0 })
 
-	sparks(position, 60)
-	smokePuff(position, 20, r)
+	sparks(position, 25)
+	smokePuff(position, 8, r)
 	shakeFor(position, r, 1.5)
 end
 

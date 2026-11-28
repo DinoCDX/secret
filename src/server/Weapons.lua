@@ -166,7 +166,7 @@ local function fireRocket(player, origin, dir, def, blast)
 			local impact = result and result.Position or position
 			Destruction.Explode(
 				impact,
-				def.radius * (1 + (blast - 1) * 0.5),
+				def.radius * Stats.GetMultiplier(player, "BlastRadius"),
 				def.damage * blast,
 				player,
 				{ Kind = "Rocket" }
@@ -195,7 +195,7 @@ local function throwDynamite(player, origin, dir, def, blast)
 		stick:Destroy()
 		Destruction.Explode(
 			pos,
-			def.radius * (1 + (blast - 1) * 0.5),
+			def.radius * Stats.GetMultiplier(player, "BlastRadius"),
 			def.damage * blast,
 			player,
 			{ Kind = "Default" }
@@ -220,7 +220,7 @@ function Weapons.Use(player, aim)
 	local ammo = tool:GetAttribute("Ammo")
 	if ammo and ammo <= 0 then return end
 
-	tool:SetAttribute("NextUse", now + def.cooldown)
+	tool:SetAttribute("NextUse", now + def.cooldown / Stats.GetMultiplier(player, "Haste"))
 	if ammo then
 		tool:SetAttribute("Ammo", ammo - 1)
 		if ammo - 1 <= 0 then
@@ -240,7 +240,7 @@ function Weapons.Use(player, aim)
 
 	if itemType == "Hammer" then
 		local point = root.Position + dir * def.reach
-		Destruction.Explode(point, def.radius, def.damage * blast, player, {
+		Destruction.Explode(point, def.radius * Stats.GetMultiplier(player, "BlastRadius"), def.damage * blast, player, {
 			Kind = "Smash",
 			NoSelfPush = true,
 		})

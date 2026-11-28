@@ -1,4 +1,5 @@
--- Upgrade reel: spins through stats and tiers, then lands on the rolled result.
+-- Upgrade reel: a banner that drops from the top of the screen with three reels
+-- (stat, tier, amount) that spin and stop one after another.
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,7 +9,15 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local SlotMachine = {}
 
 local player = Players.LocalPlayer
-local gui, frame, scale, reelLabel, subLabel, stroke
+local ROW_H = 54
+local REEL_W = 120
+local ROWS = 18
+local BANNER_W = 3 * REEL_W + 40
+local BANNER_H = ROW_H + 58
+local HIDDEN_Y = -BANNER_H - 20
+local SHOWN_Y = 14
+
+local gui, banner, reelHolder, subtitle, stroke
 local busy = false
 
 local statNames = {}
@@ -26,58 +35,107 @@ local function findTier(name)
 	return Config.Tiers[1]
 end
 
+local function randomTier()
+	return Config.Tiers[math.random(#Config.Tiers)]
+end
+
 local function ensureGui()
 	if gui then return end
 
 	gui = Instance.new("ScreenGui")
-	gui.Name = "SlotMachine"
+	gui.Name = "UpgradeReel"
 	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 20
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	frame = Instance.new("Frame")
-	frame.Name = "Reel"
-	frame.AnchorPoint = Vector2.new(0.5, 0.5)
-	frame.Position = UDim2.new(0.5, 0, 0.35, 0)
-	frame.Size = UDim2.new(0, 340, 0, 120)
-	frame.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
-	frame.BackgroundTransparency = 0.1
-	frame.Visible = false
-	frame.Parent = gui
+	banner = Instance.new("Frame")
+	banner.Name = "Banner"
+	banner.AnchorPoint = Vector2.new(0.5, 0)
+	banner.Position = UDim2.new(0.5, 0, 0, HIDDEN_Y)
+	banner.Size = UDim2.new(0, BANNER_W, 0, BANNER_H)
+	banner.BackgroundColor3 = Color3.fromRGB(14, 14, 20)
+	banner.BackgroundTransparency = 0.05
+	banner.BorderSizePixel = 0
+	banner.Parent = gui
 
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 14)
-	corner.Parent = frame
+	corner.Parent = banner
 
 	stroke = Instance.new("UIStroke")
-	stroke.Thickness = 3
-	stroke.Color = Color3.new(1, 1, 1)
-	stroke.Parent = frame
+	stroke.Thickness = 2
+	stroke.Color = Color3.fromRGB(255, 140, 60)
+	stroke.Parent = banner
 
-	scale = Instance.new("UIScale")
-	scale.Scale = 1
-	scale.Parent = frame
+	local title = Instance.new("TextLabel")
+	title.BackgroundTransparency = 1
+	title.Position = UDim2.new(0, 0, 0, 6)
+	title.Size = UDim2.new(1, 0, 0, 16)
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 13
+	title.TextColor3 = Color3.fromRGB(255, 140, 60)
+	title.Text = "DNA UPGRADE"
+	title.Parent = banner
 
-	reelLabel = Instance.new("TextLabel")
-	reelLabel.Name = "Reel"
-	reelLabel.BackgroundTransparency = 1
-	reelLabel.Position = UDim2.new(0, 10, 0, 10)
-	reelLabel.Size = UDim2.new(1, -20, 0, 60)
-	reelLabel.Font = Enum.Font.GothamBlack
-	reelLabel.TextScaled = true
-	reelLabel.TextColor3 = Color3.new(1, 1, 1)
-	reelLabel.Text = ""
-	reelLabel.Parent = frame
+	reelHolder = Instance.new("Frame")
+	reelHolder.BackgroundTransparency = 1
+	reelHolder.Position = UDim2.new(0, 0, 0, 26)
+	reelHolder.Size = UDim2.new(1, 0, 0, ROW_H)
+	reelHolder.Parent = banner
 
-	subLabel = Instance.new("TextLabel")
-	subLabel.Name = "Sub"
-	subLabel.BackgroundTransparency = 1
-	subLabel.Position = UDim2.new(0, 10, 0, 76)
-	subLabel.Size = UDim2.new(1, -20, 0, 30)
-	subLabel.Font = Enum.Font.GothamBold
-	subLabel.TextScaled = true
-	subLabel.TextColor3 = Color3.fromRGB(220, 220, 220)
-	subLabel.Text = ""
-	subLabel.Parent = frame
+	subtitle = Instance.new("TextLabel")
+	subtitle.BackgroundTransparency = 1
+	subtitle.Position = UDim2.new(0, 0, 1, -24)
+	subtitle.Size = UDim2.new(1, 0, 0, 18)
+	subtitle.Font = Enum.Font.GothamMedium
+	subtitle.TextSize = 13
+	subtitle.TextColor3 = Color3.fromRGB(200, 200, 210)
+	subtitle.Text = ""
+	subtitle.Parent = banner
+end
+
+-- Builds one reel: a clipped window with a vertical strip of rows. The last row is the result.
+local function makeReel(index, texts, colors)
+	local x = 10 + (index - 1) * (REEL_W + 10)
+
+	local window = Instance.new("Frame")
+	window.Position = UDim2.new(0, x, 0, 0)
+	window.Size = UDim2.new(0, REEL_W, 0, ROW_H)
+	window.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+	window.ClipsDescendants = true
+	window.BorderSizePixel = 0
+	window.Parent = reelHolder
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = window
+
+	local strip = Instance.new("Frame")
+	strip.BackgroundTransparency = 1
+	strip.Size = UDim2.new(1, 0, 0, ROW_H * ROWS)
+	strip.Parent = window
+
+	for k = 1, ROWS do
+		local row = Instance.new("TextLabel")
+		row.BackgroundTransparency = 1
+		row.Position = UDim2.new(0, 0, 0, (k - 1) * ROW_H)
+		row.Size = UDim2.new(1, 0, 0, ROW_H)
+		row.Font = Enum.Font.GothamBlack
+		row.TextScaled = true
+		row.TextColor3 = colors and colors[k] or Color3.new(1, 1, 1)
+		row.Text = texts[k]
+		row.Parent = strip
+	end
+
+	return strip
+end
+
+local function spin(strip, duration)
+	TweenService:Create(
+		strip,
+		TweenInfo.new(duration, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+		{ Position = UDim2.new(0, 0, 0, -(ROWS - 1) * ROW_H) }
+	):Play()
 end
 
 function SlotMachine.Play(statName, tierName, amount)
@@ -88,37 +146,52 @@ function SlotMachine.Play(statName, tierName, amount)
 	end
 	busy = true
 
-	frame.Visible = true
-	scale.Scale = 0.6
-	TweenService:Create(scale, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	reelHolder:ClearAllChildren()
 
-	-- Spin: rapid cycling that slows down
-	local steps = 22
-	for i = 1, steps do
+	local tier = findTier(tierName)
+	local statTexts, tierTexts, tierColors, amountTexts = {}, {}, {}, {}
+
+	for k = 1, ROWS - 1 do
 		local stat = statNames[math.random(#statNames)]
-		local tier = Config.Tiers[math.random(#Config.Tiers)]
-		reelLabel.Text = Config.UpgradeStats[stat].label .. "  " .. string.upper(tier.name)
-		reelLabel.TextColor3 = tier.color
-		subLabel.Text = "ROLLING..."
-		task.wait(0.03 + ((i / steps) ^ 2) * 0.25)
+		local randomT = randomTier()
+		statTexts[k] = Config.UpgradeStats[stat].label
+		tierTexts[k] = string.upper(randomT.name)
+		tierColors[k] = randomT.color
+		amountTexts[k] = string.format("+%d%%", math.random(5, 90))
 	end
 
-	-- Land on the real result
-	local tier = findTier(tierName)
-	reelLabel.Text = string.format("%s +%d%%", Config.UpgradeStats[statName].label, math.floor(amount * 100 + 0.5))
-	reelLabel.TextColor3 = tier.color
-	subLabel.Text = string.upper(tier.name) .. " UPGRADE"
-	stroke.Color = tier.color
+	statTexts[ROWS] = Config.UpgradeStats[statName].label
+	tierTexts[ROWS] = string.upper(tier.name)
+	tierColors[ROWS] = tier.color
+	amountTexts[ROWS] = string.format("+%d%%", math.floor(amount * 100 + 0.5))
 
-	TweenService:Create(scale, TweenInfo.new(0.15, Enum.EasingStyle.Back), { Scale = 1.2 }):Play()
-	task.wait(0.15)
-	TweenService:Create(scale, TweenInfo.new(0.15), { Scale = 1 }):Play()
+	local s1 = makeReel(1, statTexts, nil)
+	local s2 = makeReel(2, tierTexts, tierColors)
+	local s3 = makeReel(3, amountTexts, nil)
 
-	task.wait(1.6)
+	-- Drop in from the top of the screen
+	TweenService:Create(banner, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{ Position = UDim2.new(0.5, 0, 0, SHOWN_Y) }):Play()
+	task.wait(0.4)
 
-	TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.6 }):Play()
+	-- Reels stop one after another
+	spin(s1, 1.2)
 	task.wait(0.25)
-	frame.Visible = false
+	spin(s2, 1.5)
+	task.wait(0.25)
+	spin(s3, 1.8)
+	task.wait(1.9)
+
+	-- Result: colored outline and subtitle
+	stroke.Color = tier.color
+	subtitle.Text = string.format("%s %s  |  %s upgrade", string.upper(tier.name), Config.UpgradeStats[statName].label, string.upper(tier.name))
+	subtitle.TextColor3 = tier.color
+
+	task.wait(1.8)
+
+	TweenService:Create(banner, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{ Position = UDim2.new(0.5, 0, 0, HIDDEN_Y) }):Play()
+	task.wait(0.3)
 
 	busy = false
 end
