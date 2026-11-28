@@ -195,4 +195,22 @@ function Effects.Explosion(position, radius, kind)
 	end
 end
 
+-- Small dust puffs where batched break positions were reported
+function Effects.Dust(positions)
+	for i = 1, math.min(#positions, 10) do
+		local anchor = anchorAt(positions[i])
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		emitter.Color = ColorSequence.new(Color3.fromRGB(200, 195, 185), Color3.fromRGB(140, 135, 130))
+		emitter.Transparency = NumberSequence.new(0.4, 1)
+		emitter.Lifetime = NumberRange.new(0.6, 1.2)
+		emitter.Speed = NumberRange.new(2, 6)
+		emitter.SpreadAngle = Vector2.new(180, 180)
+		emitter.Size = NumberSequence.new(1.2, 3)
+		emitter.Rate = 0
+		emitter.Parent = anchor
+		emitter:Emit(5)
+	end
+end
+
 return Effects

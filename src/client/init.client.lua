@@ -68,3 +68,7 @@ task.spawn(function()
 		end
 	end
 end)
+
+Remotes.BreakFx.OnClientEvent:Connect(function(positions)
+	Effects.Dust(positions)
+end)

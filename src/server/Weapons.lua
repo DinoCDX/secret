@@ -220,7 +220,7 @@ function Weapons.Use(player, aim)
 	local ammo = tool:GetAttribute("Ammo")
 	if ammo and ammo <= 0 then return end
 
-	tool:SetAttribute("NextUse", now + def.cooldown / Stats.GetMultiplier(player, "Haste"))
+	tool:SetAttribute("NextUse", now + def.cooldown / Stats.GetMultiplier(player, "Haste") / (1 + (tool:GetAttribute("Mod_Quick") or 0)))
 	if ammo then
 		tool:SetAttribute("Ammo", ammo - 1)
 		if ammo - 1 <= 0 then
@@ -239,11 +239,17 @@ function Weapons.Use(player, aim)
 	local dir = offset.Unit
 
 	if itemType == "Hammer" then
-		local point = root.Position + dir * def.reach
-		Destruction.Explode(point, def.radius * Stats.GetMultiplier(player, "BlastRadius"), def.damage * blast, player, {
-			Kind = "Smash",
-			NoSelfPush = true,
-		})
+		local power = 1 + (tool:GetAttribute("Mod_Power") or 0)
+		local reach = 1 + (tool:GetAttribute("Mod_Reach") or 0)
+		local launch = 1 + (tool:GetAttribute("Mod_Launch") or 0)
+		local point = root.Position + dir * def.reach * reach
+		Destruction.Explode(
+			point,
+			def.radius * Stats.GetMultiplier(player, "BlastRadius") * reach,
+			def.damage * blast * power,
+			player,
+			{ Kind = "Smash", NoSelfPush = true, KnockbackMult = launch }
+		)
 	elseif itemType == "RocketLauncher" then
 		fireRocket(player, origin + dir * 2, dir, def, blast)
 	elseif itemType == "Dynamite" then
@@ -300,6 +306,32 @@ end
 function Weapons.Reset()
 	generation += 1
 	pickupFolder():ClearAllChildren()
+end
+
+-- Gives the starter item. Called on every spawn, since each character gets a fresh backpack.
+function Weapons.GiveStarterKit(player)
+	if not player:WaitForChild("Backpack", 5) then return end
+	Weapons.GiveItem(player, Config.StarterItem)
+end
+
+function Weapons.GetHammer(player)
+	return findTool(player, "Hammer")
+end
+
+function Weapons.RollHammerMod()
+	local names = {}
+	for name in pairs(Config.HammerMods) do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	return names[math.random(#names)]
+end
+
+function Weapons.ApplyHammerMod(tool, mod, tier)
+	local amount = Config.HammerMods[mod].base * tier.multiplier
+	local key = "Mod_" .. mod
+	tool:SetAttribute(key, (tool:GetAttribute(key) or 0) + amount)
+	return amount
 end
 
 return Weapons

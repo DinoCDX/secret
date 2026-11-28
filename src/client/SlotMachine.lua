@@ -53,18 +53,18 @@ local function ensureGui()
 	banner.AnchorPoint = Vector2.new(0.5, 0)
 	banner.Position = UDim2.new(0.5, 0, 0, HIDDEN_Y)
 	banner.Size = UDim2.new(0, BANNER_W, 0, BANNER_H)
-	banner.BackgroundColor3 = Color3.fromRGB(14, 14, 20)
+	banner.BackgroundColor3 = Color3.fromRGB(32, 29, 38)
 	banner.BackgroundTransparency = 0.05
 	banner.BorderSizePixel = 0
 	banner.Parent = gui
 
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 14)
+	corner.CornerRadius = UDim.new(0, 28)
 	corner.Parent = banner
 
 	stroke = Instance.new("UIStroke")
 	stroke.Thickness = 2
-	stroke.Color = Color3.fromRGB(255, 140, 60)
+	stroke.Color = Color3.fromRGB(208, 188, 255)
 	stroke.Parent = banner
 
 	local title = Instance.new("TextLabel")
@@ -73,7 +73,7 @@ local function ensureGui()
 	title.Size = UDim2.new(1, 0, 0, 16)
 	title.Font = Enum.Font.GothamBold
 	title.TextSize = 13
-	title.TextColor3 = Color3.fromRGB(255, 140, 60)
+	title.TextColor3 = Color3.fromRGB(208, 188, 255)
 	title.Text = "DNA UPGRADE"
 	title.Parent = banner
 
@@ -160,7 +160,7 @@ function SlotMachine.Play(statName, tierName, amount)
 		amountTexts[k] = string.format("+%d%%", math.random(5, 90))
 	end
 
-	statTexts[ROWS] = Config.UpgradeStats[statName].label
+	statTexts[ROWS] = (Config.UpgradeStats[statName] or Config.HammerMods[statName]).label
 	tierTexts[ROWS] = string.upper(tier.name)
 	tierColors[ROWS] = tier.color
 	amountTexts[ROWS] = string.format("+%d%%", math.floor(amount * 100 + 0.5))
@@ -184,7 +184,7 @@ function SlotMachine.Play(statName, tierName, amount)
 
 	-- Result: colored outline and subtitle
 	stroke.Color = tier.color
-	subtitle.Text = string.format("%s %s  |  %s upgrade", string.upper(tier.name), Config.UpgradeStats[statName].label, string.upper(tier.name))
+	subtitle.Text = string.format("%s %s  |  %s upgrade", string.upper(tier.name), (Config.UpgradeStats[statName] or Config.HammerMods[statName]).label, string.upper(tier.name))
 	subtitle.TextColor3 = tier.color
 
 	task.wait(1.8)

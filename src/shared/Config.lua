@@ -11,9 +11,9 @@ local Config = {
 	KillDepth = 60,
 
 	-- City layout. Grid is 7x7 blocks of districts. Ground covers the grid plus a margin.
-	BuildingGridSize = 7,
+	BuildingGridSize = 9,
 	BuildingSpacing = 40,
-	MapGroundSize = 340,
+	MapGroundSize = 400,
 	BlockSize = 8,
 	BlockHealth = 100,
 	GlassHealth = 25,
@@ -22,7 +22,7 @@ local Config = {
 	RooftopUnitChance = 0.6,
 
 	-- Street props
-	CannonCount = 6,
+	CannonCount = 8,
 	CannonTurretHealth = 160,
 	CannonBarrelHealth = 120,
 	CarChance = 0.35,
@@ -57,7 +57,7 @@ local Config = {
 	CapsuleSpawnInterval = 12,
 
 	-- Items
-	ItemPickupCount = 10,
+	ItemPickupCount = 12,
 	ItemRespawnTime = 20,
 
 	-- Player base values (upgrades multiply these)
@@ -65,6 +65,24 @@ local Config = {
 	BaseJumpPower = 50,
 	BaseMaxHealth = 100,
 	MaxUpgradeBonus = 3.0,
+
+	-- Jump pads
+	JumpPadCount = 16,
+	JumpPadForce = 120,
+	JumpPadHorizontal = 45,
+	JumpPadCooldown = 0.6,
+
+	-- Hammer mods: rolled from capsules while a hammer is held
+	HammerModChance = 0.3,
+	HammerMods = {
+		Power = { label = "HAMMER POWER", base = 0.15 },
+		Reach = { label = "HAMMER REACH", base = 0.12 },
+		Launch = { label = "HAMMER LAUNCH", base = 0.20 },
+		Quick = { label = "HAMMER SPEED", base = 0.10 },
+	},
+
+	-- Starting item given on every spawn
+	StarterItem = "Hammer",
 
 	-- Cannons
 	CannonCooldown = 2,

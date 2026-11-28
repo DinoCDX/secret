@@ -7,6 +7,7 @@ local Config = require(game.ReplicatedStorage.Shared.Config)
 local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
 local Stats = require(script.Parent.Stats)
 local Util = require(script.Parent.Util)
+local Weapons = require(script.Parent.Weapons)
 
 local Capsules = {}
 
@@ -56,7 +57,14 @@ function Capsules.Spawn()
 
 		collected = true
 		local stat, tier = Stats.RollUpgrade()
-		local amount = Stats.ApplyUpgrade(player, stat, tier)
+		local hammer = Weapons.GetHammer(player)
+		local amount
+		if hammer and math.random() < Config.HammerModChance then
+			stat = Weapons.RollHammerMod()
+			amount = Weapons.ApplyHammerMod(hammer, stat, tier)
+		else
+			amount = Stats.ApplyUpgrade(player, stat, tier)
+		end
 		Remotes.SlotRoll:FireClient(player, stat, tier.name, amount)
 
 		capsule:Destroy()

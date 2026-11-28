@@ -9,21 +9,25 @@ local Cannons = require(script.Cannons)
 local Weapons = require(script.Weapons)
 local Visuals = require(script.Visuals)
 local Util = require(script.Util)
+local Physics = require(script.Physics)
 
 local USE_INTERVAL = 0.05
 local AIM_INTERVAL = 0.05
 
+Physics.Setup()
 Visuals.SetupLighting()
 
 local function onPlayerAdded(player)
 	Stats.Setup(player)
 
 	player.CharacterAdded:Connect(function(character)
+		Physics.AssignCharacter(character)
 		task.spawn(function()
 			character:WaitForChild("Humanoid", 5)
 			Stats.ApplyCharacter(player)
 		end)
 		Rounds.OnCharacterAdded(player, character)
+		task.spawn(Weapons.GiveStarterKit, player)
 	end)
 
 	player.CharacterRemoving:Connect(function()

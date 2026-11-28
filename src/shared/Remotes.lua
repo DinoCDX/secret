@@ -2,7 +2,7 @@
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local EVENT_NAMES = { "UseItem", "StatsUpdated", "RoundUpdated", "ExplosionFx", "Launch", "SlotRoll", "AimCannon" }
+local EVENT_NAMES = { "UseItem", "StatsUpdated", "RoundUpdated", "ExplosionFx", "Launch", "SlotRoll", "AimCannon", "BreakFx" }
 
 if RunService:IsServer() then
 	local folder = Instance.new("Folder")

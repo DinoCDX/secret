@@ -1,6 +1,7 @@
--- Server-authoritative explosions. Blocks break with Voronoi-style fracture and their pieces shrink away.
--- Damaged blocks darken, explosives chain, blocks above a blast collapse, and players are knocked back,
--- damaged (reduced by Armor), or ragdolled.
+-- Server-authoritative explosions.
+-- Blocks break with Voronoi fracture and their pieces shrink away. Anything that loses its support
+-- falls (including whole upper floors when a ground floor is removed). Explosives chain. Players are
+-- knocked back, damaged (reduced by Armor), or ragdolled. Clients get batched break positions for dust.
 local Workspace = game:GetService("Workspace")
 local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
@@ -14,9 +15,11 @@ local Ragdoll = require(script.Parent.Ragdoll)
 
 local Destruction = {}
 
+local MAX_BREAK_FX = 12
+local SETTLE_BUDGET = 800
+
 local debrisQueue = {}
 
--- Tweens a piece down to nothing just before it is removed
 local function shrinkAway(part, delay)
 	task.delay(delay, function()
 		if not part.Parent then return end
@@ -43,11 +46,11 @@ local function trackDebris(part)
 		oldest:Destroy()
 	end
 
+	part.CollisionGroup = "Debris"
 	shrinkAway(part, Config.DebrisLifetime - Config.DebrisShrinkTime)
 	Debris:AddItem(part, Config.DebrisLifetime)
 end
 
--- Each shard gets a slightly different brightness, so Voronoi cells read as separate pieces
 local function jitterColor(color)
 	local k = 0.82 + math.random() * 0.3
 	return Color3.new(
@@ -122,6 +125,7 @@ local function fracture(part, origin, seedCount)
 			shard.Size = shardSize
 			shard.Color = jitterColor(part.Color)
 			shard.Material = part.Material
+			shard.CustomPhysicalProperties = PhysicalProperties.new(0.6, 0.4, 0.2)
 			shard.Transparency = part.Transparency
 			shard.CFrame = CFrame.new(worldPos) * part.CFrame.Rotation
 			shard.Parent = part.Parent
@@ -142,21 +146,80 @@ local function fracture(part, origin, seedCount)
 	part:Destroy()
 end
 
+-- Returns true if the part actually broke
 local function breakBlock(part, origin)
-	if part:GetAttribute("Broken") then return end
+	if part:GetAttribute("Broken") then return false end
 	part:SetAttribute("Broken", true)
 	CollectionService:RemoveTag(part, "Breakable")
 
 	local breakType = part:GetAttribute("BreakType") or "Concrete"
 	local count = Config.FragmentCounts[breakType] or Config.FragmentCounts.Concrete
 	fracture(part, origin, count)
+	return true
 end
 
--- Darkens a damaged part once, so it's visible which blocks are close to breaking
 local function markDamaged(part)
 	if part:GetAttribute("Cracked") then return end
 	part:SetAttribute("Cracked", true)
 	part.Color = part.Color:Lerp(Color3.new(0.08, 0.08, 0.08), 0.35)
+end
+
+-- A part is supported if an anchored part sits directly beneath it.
+-- Windows and other attached parts are supported by their host block.
+local function isSupported(part)
+	local hostRef = part:FindFirstChild("Host")
+	if hostRef and hostRef:IsA("ObjectValue") then
+		local host = hostRef.Value
+		return host ~= nil and host.Parent ~= nil and host.Anchored
+	end
+
+	local cf = part.CFrame
+	local size = part.Size
+	local extentY = math.abs(cf.RightVector.Y) * size.X
+		+ math.abs(cf.UpVector.Y) * size.Y
+		+ math.abs(cf.LookVector.Y) * size.Z
+	local footprint = Vector3.new(math.max(0.3, size.X * 0.8), 1, math.max(0.3, size.Z * 0.8))
+	local boxCF = CFrame.new(part.Position + Vector3.new(0, -extentY / 2 - 0.3, 0))
+
+	for _, other in ipairs(Workspace:GetPartBoundsInBox(boxCF, footprint)) do
+		if other ~= part and other.Anchored then
+			return true
+		end
+	end
+	return false
+end
+
+-- Drops anything near a blast that has lost its support. Re-checks neighbors whenever something falls,
+-- so collapses cascade up through whole buildings.
+local function settleStructure(origin, radius)
+	local queue, queued = {}, {}
+
+	local function enqueue(part)
+		if queued[part] or not part.Parent or not part.Anchored or part:GetAttribute("Fixed") then return end
+		if not CollectionService:HasTag(part, "Breakable") then return end
+		queued[part] = true
+		table.insert(queue, part)
+	end
+
+	for _, part in ipairs(Workspace:GetPartBoundsInRadius(origin, radius * 1.5 + Config.BlockSize * 2)) do
+		enqueue(part)
+	end
+
+	local head, budget = 1, SETTLE_BUDGET
+	while head <= #queue and budget > 0 do
+		local part = queue[head]
+		head += 1
+		queued[part] = nil
+		budget -= 1
+
+		if part.Parent and part.Anchored and not isSupported(part) then
+			part.Anchored = false
+			trackDebris(part)
+			for _, neighbor in ipairs(Workspace:GetPartBoundsInRadius(part.Position, Config.BlockSize * 2)) do
+				enqueue(neighbor)
+			end
+		end
+	end
 end
 
 -- Options: Kind ("Default", "Rocket", "Smash") controls visuals.
@@ -179,6 +242,7 @@ function Destruction.Explode(position, radius, damage, attacker, options)
 	local totalDealt = 0
 	local hitCharacters = {}
 	local detonations = {}
+	local breakPositions = {}
 
 	for _, part in ipairs(Workspace:GetPartBoundsInRadius(position, radius)) do
 		local isBreakable = CollectionService:HasTag(part, "Breakable")
@@ -214,7 +278,10 @@ function Destruction.Explode(position, radius, damage, attacker, options)
 							attackerId = part:GetAttribute("LastAttackerId"),
 						})
 					else
-						breakBlock(part, position)
+						local breakAt = part.Position
+						if breakBlock(part, position) and #breakPositions < MAX_BREAK_FX then
+							table.insert(breakPositions, breakAt)
+						end
 					end
 				end
 			end
@@ -232,13 +299,7 @@ function Destruction.Explode(position, radius, damage, attacker, options)
 		task.defer(Destruction.Explode, d.position, d.radius, d.damage, attackerPlayer, { Kind = "Default" })
 	end
 
-	-- Collapse: anchored blocks above the blast lose support and fall
-	for _, part in ipairs(Workspace:GetPartBoundsInRadius(position, radius * 1.5)) do
-		if part.Anchored and part.Position.Y > position.Y + 1 and CollectionService:HasTag(part, "Breakable") then
-			part.Anchored = false
-			trackDebris(part)
-		end
-	end
+	settleStructure(position, radius)
 
 	for character in pairs(hitCharacters) do
 		local isSelf = character == attackerCharacter
@@ -262,6 +323,7 @@ function Destruction.Explode(position, radius, damage, attacker, options)
 					end
 					local impulse = horizontal.Unit * Config.PlayerKnockback * closeness
 						+ Vector3.yAxis * Config.PlayerKnockback * 0.4 * closeness
+					impulse = impulse * (options.KnockbackMult or 1)
 
 					local armor = victim and Stats.GetMultiplier(victim, "Armor") or 1
 					humanoid:TakeDamage(Config.PlayerBlastDamage * closeness / armor)
@@ -291,6 +353,9 @@ function Destruction.Explode(position, radius, damage, attacker, options)
 	end
 
 	Remotes.ExplosionFx:FireAllClients(position, radius, kind)
+	if #breakPositions > 0 then
+		Remotes.BreakFx:FireAllClients(breakPositions)
+	end
 	return totalDealt
 end
 
