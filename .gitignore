@@ -1,0 +1,7 @@
+# PyRIDE
+.python-version
+.venv/
+.pyride/
+__pycache__/
+*.pyc
+uv.lock
