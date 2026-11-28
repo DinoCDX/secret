@@ -1,5 +1,5 @@
--- Generates the map in code: ground, boundary walls, a grid of breakable buildings,
--- a landmark tower, breakable crates, and spawn points. Rebuilt every round.
+-- Generates the map in code: ground, boundary walls, breakable buildings with glass windows,
+-- a landmark tower, breakable crates, and spawns. Rebuilt every round.
 local Workspace = game:GetService("Workspace")
 local CollectionService = game:GetService("CollectionService")
 local Config = require(game.ReplicatedStorage.Shared.Config)
@@ -26,9 +26,9 @@ local function newPart(parent, size, cframe, color, material)
 	return part
 end
 
-local function makeBreakable(part, health)
+local function makeBreakable(part, health, breakType)
 	part:SetAttribute("Health", health)
-	part:SetAttribute("MaxHealth", health)
+	part:SetAttribute("BreakType", breakType)
 	CollectionService:AddTag(part, "Breakable")
 end
 
@@ -37,8 +37,9 @@ local function buildBuilding(parent, center, floors, color)
 	local width, depth = Config.BuildingWidth, Config.BuildingDepth
 
 	for floor = 0, floors - 1 do
-		-- Upper floors are weaker, so buildings topple satisfyingly
+		-- Upper floors are weaker so buildings topple satisfyingly
 		local health = math.max(40, Config.BlockHealth - floor * 8)
+
 		for x = 0, width - 1 do
 			for z = 0, depth - 1 do
 				local offset = Vector3.new(
@@ -46,9 +47,41 @@ local function buildBuilding(parent, center, floors, color)
 					floor * bs + bs / 2,
 					(z - (depth - 1) / 2) * bs
 				)
-				local block = newPart(parent, Vector3.new(bs, bs, bs), CFrame.new(center + offset), color)
+				local pos = center + offset
+
+				local block = newPart(parent, Vector3.new(bs, bs, bs), CFrame.new(pos), color)
 				block.Name = "Block"
-				makeBreakable(block, health)
+				makeBreakable(block, health, "Concrete")
+
+				-- Window pane on one outer face of perimeter blocks
+				if math.random() < Config.GlassChance then
+					local normal
+					if z == 0 then
+						normal = Vector3.new(0, 0, -1)
+					elseif z == depth - 1 then
+						normal = Vector3.new(0, 0, 1)
+					elseif x == 0 then
+						normal = Vector3.new(-1, 0, 0)
+					elseif x == width - 1 then
+						normal = Vector3.new(1, 0, 0)
+					end
+
+					if normal then
+						local paneSize = normal.X ~= 0
+							and Vector3.new(0.4, bs * 0.6, bs * 0.6)
+							or Vector3.new(bs * 0.6, bs * 0.6, 0.4)
+						local pane = newPart(
+							parent,
+							paneSize,
+							CFrame.new(pos + normal * (bs / 2 + 0.2)),
+							Color3.fromRGB(150, 200, 230),
+							Enum.Material.Glass
+						)
+						pane.Name = "Window"
+						pane.Transparency = 0.45
+						makeBreakable(pane, Config.GlassHealth, "Glass")
+					end
+				end
 			end
 		end
 	end
@@ -65,7 +98,7 @@ function MapBuilder.Build()
 	local size = Config.MapGroundSize
 	newPart(map, Vector3.new(size, 4, size), CFrame.new(0, -2, 0), Color3.fromRGB(95, 140, 85), Enum.Material.Grass)
 
-	-- Invisible walls stop players and debris from leaving the arena
+	-- Invisible walls keep players and debris inside the arena
 	local boundary = Instance.new("Folder")
 	boundary.Name = "Boundary"
 	boundary.Parent = map
@@ -101,7 +134,7 @@ function MapBuilder.Build()
 		end
 	end
 
-	-- Breakable crates scattered in the gaps between buildings
+	-- Breakable wooden crates in the gaps between buildings
 	local crates = Instance.new("Folder")
 	crates.Name = "Crates"
 	crates.Parent = map
@@ -113,7 +146,7 @@ function MapBuilder.Build()
 				local crate = newPart(crates, Vector3.new(4, 4, 4), CFrame.new(x, 2, z),
 					Color3.fromRGB(170, 120, 70), Enum.Material.Wood)
 				crate.Name = "Crate"
-				makeBreakable(crate, 40)
+				makeBreakable(crate, Config.CrateHealth, "Wood")
 			end
 		end
 	end

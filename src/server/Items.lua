@@ -1,9 +1,10 @@
--- Cannon tool, cannon firing (server-validated), and DNA capsule spawning and pickup.
+-- Cannon tool, server-validated firing, and DNA capsules (each pickup rolls an upgrade).
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(game.ReplicatedStorage.Shared.Config)
+local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
 local Stats = require(script.Parent.Stats)
 local Destruction = require(script.Parent.Destruction)
 
@@ -21,7 +22,6 @@ local function capsuleFolder()
 	return folder
 end
 
--- Builds the cannon tool. The client handles clicks and sends the aim position.
 function Items.CreateCannon()
 	local tool = Instance.new("Tool")
 	tool.Name = "Cannon"
@@ -67,7 +67,7 @@ function Items.GiveCannon(player)
 	Items.CreateCannon().Parent = backpack
 end
 
--- Fires the cannon. Aim is validated and raycast from the player so nobody can blast through walls remotely.
+-- Validates the shot, raycasts from the player so nothing fires through walls, then explodes
 function Items.HandleFire(player, aim)
 	if typeof(aim) ~= "Vector3" or aim.Magnitude ~= aim.Magnitude then return end
 
@@ -76,9 +76,7 @@ function Items.HandleFire(player, aim)
 	if not root or not character:FindFirstChild("Cannon") then return end
 
 	local now = os.clock()
-	local level = Stats.GetLevel(player)
-	local cooldown = Config.CannonCooldown * math.max(0.5, 1 - level * 0.02)
-	if now - (lastFire[player] or 0) < cooldown then return end
+	if now - (lastFire[player] or 0) < Config.CannonCooldown then return end
 
 	local origin = root.Position + Vector3.new(0, 1.5, 0)
 	local offset = aim - origin
@@ -94,11 +92,11 @@ function Items.HandleFire(player, aim)
 
 	lastFire[player] = now
 
-	local damageMult, radiusMult = Stats.GetMultipliers(player)
+	local blastMult = Stats.GetMultiplier(player, "BlastPower")
 	Destruction.Explode(
 		impact,
-		Config.CannonBaseRadius * radiusMult,
-		Config.CannonBaseDamage * damageMult,
+		Config.CannonBaseRadius * (1 + (blastMult - 1) * 0.5),
+		Config.CannonBaseDamage * blastMult,
 		player
 	)
 end
@@ -160,7 +158,10 @@ function Items.SpawnCapsule()
 		if not player then return end
 
 		collected = true
-		Stats.AddDNA(player, Config.CapsuleDNA)
+		local stat, tier = Stats.RollUpgrade()
+		local amount = Stats.ApplyUpgrade(player, stat, tier)
+		Remotes.SlotRoll:FireClient(player, stat, tier.name, amount)
+
 		capsule:Destroy()
 	end)
 end

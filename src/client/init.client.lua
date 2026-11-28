@@ -1,16 +1,15 @@
--- Client-only: HUD, explosion feedback, camera shake, and cannon input.
+-- Client-only: HUD, explosion feedback, cannon input, rocket-jump launches, and upgrade slot reel.
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
-local Debris = game:GetService("Debris")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Effects = require(script.Effects)
+local SlotMachine = require(script.SlotMachine)
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
-local camera = Workspace.CurrentCamera
 
 -- HUD
 
@@ -37,9 +36,9 @@ end
 
 local timerLabel = makeLabel("Timer", Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 10), UDim2.new(0, 220, 0, 44))
 local messageLabel = makeLabel("Message", Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 60), UDim2.new(0, 460, 0, 32))
-local statsLabel = makeLabel("Stats", Vector2.new(0, 1), UDim2.new(0, 10, 1, -10), UDim2.new(0, 360, 0, 36))
+local statsLabel = makeLabel("Stats", Vector2.new(0, 1), UDim2.new(0, 10, 1, -10), UDim2.new(0, 460, 0, 36))
 
-Remotes.RoundUpdated.OnClientEvent:Connect(function(phase, message, seconds)
+Remotes.RoundUpdated.OnClientEvent:Connect(function(_, message, seconds)
 	messageLabel.Text = message
 	if seconds and seconds > 0 then
 		local s = math.floor(seconds)
@@ -50,66 +49,40 @@ Remotes.RoundUpdated.OnClientEvent:Connect(function(phase, message, seconds)
 end)
 
 Remotes.StatsUpdated.OnClientEvent:Connect(function(data)
-	statsLabel.Text = string.format("DNA %d  |  Mutation Lv %d  |  Destruction %d",
-		data.DNA, data.Level, data.Destruction)
-end)
-
--- Camera shake
-
-local shakeStrength = 0
-local shakeUntil = 0
-
-local function startShake(strength, duration)
-	shakeStrength = math.max(shakeStrength, strength)
-	shakeUntil = math.max(shakeUntil, os.clock() + duration)
-end
-
-RunService:BindToRenderStep("ExplosionShake", Enum.RenderPriority.Camera.Value + 1, function()
-	local remaining = shakeUntil - os.clock()
-	if remaining <= 0 then
-		shakeStrength = 0
-		return
-	end
-	local amount = shakeStrength * math.clamp(remaining * 2, 0, 1)
-	camera.CFrame = camera.CFrame * CFrame.new(
-		(math.random() - 0.5) * amount,
-		(math.random() - 0.5) * amount,
-		0
+	local m = data.Multipliers
+	statsLabel.Text = string.format(
+		"Destruction %d  |  SPD x%.2f  JMP x%.2f  RAG x%.2f  BLS x%.2f",
+		data.Destruction, m.Speed, m.JumpHeight, m.RagdollTime, m.BlastPower
 	)
 end)
 
--- Explosion feedback (the engine's Explosion instance handles the main visuals)
+-- Explosions
 
 Remotes.ExplosionFx.OnClientEvent:Connect(function(position, radius)
-	local ring = Instance.new("Part")
-	ring.Name = "ShockwaveFx"
-	ring.Shape = Enum.PartType.Ball
-	ring.Anchored = true
-	ring.CanCollide = false
-	ring.CanQuery = false
-	ring.CanTouch = false
-	ring.Material = Enum.Material.Neon
-	ring.Color = Color3.fromRGB(255, 180, 90)
-	ring.Transparency = 0.3
-	ring.Size = Vector3.new(2, 2, 2)
-	ring.Position = position
-	ring.Parent = Workspace
+	Effects.Explosion(position, radius)
+end)
 
-	TweenService:Create(
-		ring,
-		TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = Vector3.new(radius * 2.4, radius * 2.4, radius * 2.4), Transparency = 1 }
-	):Play()
-	Debris:AddItem(ring, 0.6)
+-- Launches from explosions (rocket jumps, and knockback on players who aren't ragdolled)
 
-	local distance = (camera.CFrame.Position - position).Magnitude
-	local influence = math.clamp(1 - distance / (radius * 5), 0, 1)
-	if influence > 0 then
-		startShake(influence * 1.5, 0.5)
+Remotes.Launch.OnClientEvent:Connect(function(impulse)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not root then return end
+
+	root.AssemblyLinearVelocity = impulse
+	if humanoid and impulse.Y > 10 then
+		humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
 	end
 end)
 
--- Cannon input: when the Cannon tool is equipped, clicking sends the aim point to the server
+-- Upgrade slot reel
+
+Remotes.SlotRoll.OnClientEvent:Connect(function(stat, tierName, amount)
+	task.spawn(SlotMachine.Play, stat, tierName, amount)
+end)
+
+-- Cannon input: when the Cannon tool is equipped, clicking sends the aim point
 
 local function hookTool(child)
 	if not child:IsA("Tool") or child.Name ~= "Cannon" then return end

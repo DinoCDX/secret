@@ -1,4 +1,4 @@
--- Entry point for the server. Wires modules together.
+-- Server entry point. Wires modules together.
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage").Shared
 
@@ -10,11 +10,15 @@ local Rounds = require(script.Rounds)
 local function onPlayerAdded(player)
 	Stats.Setup(player)
 
-	player.CharacterAdded:Connect(function()
+	local function onCharacterAdded(character)
 		task.spawn(Items.GiveCannon, player)
-	end)
+		character:WaitForChild("Humanoid", 5)
+		Stats.ApplyCharacter(player)
+	end
+
+	player.CharacterAdded:Connect(onCharacterAdded)
 	if player.Character then
-		task.spawn(Items.GiveCannon, player)
+		onCharacterAdded(player.Character)
 	end
 
 	Rounds.SendState(player)

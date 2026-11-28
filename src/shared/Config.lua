@@ -1,4 +1,4 @@
--- Every tunable number lives here. Change values here, not in the scripts.
+-- Every tunable number lives here.
 local Config = {
 	-- Rounds
 	MinPlayers = 1,
@@ -14,36 +14,56 @@ local Config = {
 	BuildingMinFloors = 3,
 	BuildingMaxFloors = 7,
 	BlockSize = 6,
-	BlockHealth = 100,           -- lower floors are tougher, see Map builder
+	BlockHealth = 100,
+	GlassChance = 0.6,           -- chance a perimeter block gets a window pane
+	GlassHealth = 25,
+	CrateHealth = 40,
 
-	-- DNA capsules
+	-- DNA capsules (each pickup rolls one upgrade)
 	CapsuleSpawnInterval = 12,
 	MaxCapsules = 15,
-	CapsuleDNA = 15,
 
-	-- Progression
-	DNAPerDamage = 0.03,         -- DNA earned per point of block damage
-	DNAPerLevel = 100,           -- DNA needed per Mutation level
-	MaxLevel = 20,
-	LevelDamageBonus = 0.10,     -- +10% explosion damage per level
-	LevelRadiusBonus = 0.05,     -- +5% blast radius per level
+	-- Player movement base values (upgrades multiply these)
+	BaseWalkSpeed = 16,
+	BaseJumpPower = 50,
+	MaxUpgradeBonus = 3.0,       -- each stat caps at +300% total
 
 	-- Cannon
-	CannonCooldown = 3,
+	CannonCooldown = 2.5,
 	CannonBaseRadius = 12,
 	CannonBaseDamage = 120,
 	CannonMaxRange = 300,
 
-	-- Sabotage (ragdoll and knockback on players)
-	RagdollDuration = 3,
-	RagdollCooldown = 5,         -- time before the same player can be ragdolled again
+	-- Explosion push on players
+	SelfBlastForce = 150,        -- rocket-jump launch at point blank
 	PlayerKnockback = 90,
 	PlayerBlastDamage = 10,
-	SabotageScore = 25,          -- destruction points for ragdolling another player
+
+	-- Sabotage
+	RagdollDuration = 3,
+	RagdollCooldown = 5,
+	RagdollMinCloseness = 0.25,
+	SabotageScore = 25,
 
 	-- Debris
-	MaxActiveDebris = 250,
+	MaxActiveDebris = 300,
 	DebrisLifetime = 6,
+
+	-- Upgradable stats. base = bonus per common upgrade (before tier multiplier)
+	UpgradeStats = {
+		Speed = { label = "SPEED", base = 0.10 },
+		JumpHeight = { label = "JUMP", base = 0.12 },
+		RagdollTime = { label = "RAGDOLL", base = 0.15 },
+		BlastPower = { label = "BLAST", base = 0.12 },
+	},
+
+	-- Tiers, ordered from rarest weight to commonest for readability
+	Tiers = {
+		{ name = "Common", weight = 60, multiplier = 1, color = Color3.fromRGB(200, 200, 200) },
+		{ name = "Rare", weight = 28, multiplier = 1.8, color = Color3.fromRGB(80, 160, 255) },
+		{ name = "Legendary", weight = 10, multiplier = 3, color = Color3.fromRGB(255, 190, 60) },
+		{ name = "God", weight = 2, multiplier = 5, color = Color3.fromRGB(255, 80, 220) },
+	},
 }
 
 return Config
