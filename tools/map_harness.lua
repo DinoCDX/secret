@@ -137,6 +137,7 @@ local function newInstance(cls)
 	local obj = setmetatable({ ClassName = cls, _children = {}, _attrs = {}, Name = cls, Anchored = false,
 		CanCollide = true, Transparency = 0 }, Instance_mt)
 	if cls == "Part" then obj.Anchored = false end
+	if cls == "Humanoid" then obj.Died = { Connect = function() end } end
 	return obj
 end
 Instance = { new = newInstance }
@@ -148,6 +149,12 @@ Methods.Destroy = function(self)
 	for _, c in ipairs({ table.unpack(self._children) }) do c:Destroy() end
 end
 Methods.GetChildren = function(self) return { table.unpack(self._children) } end
+Methods.GetDescendants = function(self)
+	local out = {}
+	local function walk(node) for _, c in ipairs(node._children) do out[#out + 1] = c; walk(c) end end
+	walk(self)
+	return out
+end
 Methods.ClearAllChildren = function(self) for _, c in ipairs({ table.unpack(self._children) }) do c:Destroy() end end
 Methods.FindFirstChild = function(self, name)
 	for _, c in ipairs(self._children) do if c.Name == name then return c end end
@@ -228,6 +235,11 @@ if io.open(SRC .. "shared/CityPlan.lua") then module("CityPlan", Shared, SRC .. 
 module("Visuals", ServerFolder, SRC .. "server/Visuals.lua")
 if io.open(SRC .. "server/Assets.lua") then module("Assets", ServerFolder, SRC .. "server/Assets.lua") end
 module("MapBuilder", ServerFolder, SRC .. "server/MapBuilder.lua")
+local statsStub = newInstance("ModuleScript"); statsStub.Name = "Stats"; statsStub.Parent = ServerFolder
+ServerFolder.Stats = statsStub
+moduleCache[statsStub] = { GetMultiplier = function() return 1 end, AddDestruction = function() end }
+module("Pads", ServerFolder, SRC .. "server/Pads.lua")
+module("Npcs", ServerFolder, SRC .. "server/Npcs.lua")
 ServerFolder.Name = "Server"
 
 -- Make the server folder reachable as script.Parent for MapBuilder
@@ -294,7 +306,7 @@ end
 local floating, breakables, explosives = {}, 0, 0
 local hasTag = CollectionService.HasTag
 for _, p in ipairs(parts) do
-	if hasTag(nil, p, "Breakable") then
+	if hasTag(nil, p, "Breakable") and not p:GetAttribute("Fixed") then
 		breakables = breakables + 1
 		local hostRef = p:FindFirstChild("Host")
 		if not hostRef then

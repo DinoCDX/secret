@@ -2,7 +2,7 @@
 local Config = {
 	-- Rounds
 	MinPlayers = 1,
-	RoundLength = 150,
+	RoundLength = 300,
 	IntermissionLength = 15,
 
 	-- Sky map
@@ -17,6 +17,17 @@ local Config = {
 	BlockHealth = 100,
 	GlassHealth = 25,
 	CrateHealth = 40,
+	GroundHealth = 90,
+	LotPieceHealth = 80,
+	RoadSegmentHealth = 60,
+	ManholeHealth = 60,
+	VaultHealth = 180,
+	SkybridgeHealth = 80,
+	FireEscapeHealth = 40,
+
+	SewerFloorY = -20,
+	SewerWallHeight = 15,
+	SewerDoorway = 12,
 
 	-- Vehicles and explosives
 	CarHealth = 80,
@@ -73,6 +84,15 @@ local Config = {
 
 	-- Starting item given on every spawn
 	StarterItem = "Hammer",
+
+	SpeedPadMultiplier = 1.8,
+	SpeedPadDuration = 2.5,
+	SpeedPadCooldown = 0.5,
+	TeleportCooldown = 3,
+
+	NpcHealth = 60,
+	NpcScore = 40,
+	NpcCorpseTime = 6,
 
 	-- Cannons
 	CannonCooldown = 2,

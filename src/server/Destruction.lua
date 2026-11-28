@@ -12,6 +12,7 @@ local Config = require(game.ReplicatedStorage.Shared.Config)
 local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
 local Stats = require(script.Parent.Stats)
 local Ragdoll = require(script.Parent.Ragdoll)
+local Npcs = require(script.Parent.Npcs)
 
 local Destruction = {}
 
@@ -314,6 +315,13 @@ function Destruction.Explode(position, radius, damage, attacker, options)
 				if isSelf then
 					local dir = offset.Magnitude > 0.1 and offset.Unit or Vector3.yAxis
 					Remotes.Launch:FireClient(attacker, dir * Config.SelfBlastForce * closeness)
+				elseif character:GetAttribute("NPC") then
+					local horizontal = Vector3.new(offset.X, 0, offset.Z)
+					if horizontal.Magnitude < 0.01 then
+						horizontal = Vector3.new(1, 0, 0)
+					end
+					local impulse = horizontal.Unit * Config.PlayerKnockback * closeness
+					Npcs.OnBlast(character, attacker, damage * closeness, impulse)
 				else
 					local victim = Players:GetPlayerFromCharacter(character)
 

@@ -9,6 +9,8 @@ local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
 local Plan = require(game.ReplicatedStorage.Shared.CityPlan)
 local Visuals = require(script.Parent.Visuals)
 local Assets = require(script.Parent.Assets)
+local Pads = require(script.Parent.Pads)
+local Npcs = require(script.Parent.Npcs)
 
 local MapBuilder = {}
 
@@ -27,6 +29,26 @@ local YELLOW = Color3.fromRGB(245, 200, 60)
 local WHITE = Color3.fromRGB(240, 240, 235)
 local PATH = Color3.fromRGB(190, 180, 160)
 local TREE_GREEN = Color3.fromRGB(70, 130, 70)
+local MANHOLE_GREY = Color3.fromRGB(70, 72, 76)
+local SEWER_WALL = Color3.fromRGB(95, 100, 90)
+local VAULT_GOLD = Color3.fromRGB(190, 160, 60)
+local BRIDGE_Y = LOT_TOP + 51
+local TOWERS = {}
+
+local MANHOLES = {}
+for _, m in ipairs(Plan.Manholes) do
+	MANHOLES[m[1] .. "," .. m[2] .. "," .. m[3] .. "," .. m[4]] = true
+end
+local QUADS = {}
+
+local function quadKey(c, r, qx, qz)
+	return c .. "," .. r .. "," .. qx .. "," .. qz
+end
+
+local function parseCell(key)
+	local c, r = key:match("(%d+),(%d+)")
+	return tonumber(c), tonumber(r)
+end
 
 local LOT = {
 	D = { Color3.fromRGB(150, 150, 155), Enum.Material.Concrete },
@@ -95,21 +117,81 @@ local function marker(parent, position, name, size)
 end
 
 local function buildGround(map)
-	Assets.Part(map, Vector3.new(Config.MapGroundSize, 4, Config.MapGroundSize), CFrame.new(world(Vector3.new(0, -2, 0))),
-		SIDEWALK, Enum.Material.Concrete, "Ground")
+	local ground = folder(map, "Ground")
+	local lots = folder(map, "Lots")
+
+	local span = Config.MapGroundSize / 2 - 30
+	for _, data in ipairs({
+		{ Vector3.new(Config.MapGroundSize, 4, 60), Vector3.new(0, -2, span) },
+		{ Vector3.new(Config.MapGroundSize, 4, 60), Vector3.new(0, -2, -span) },
+		{ Vector3.new(60, 4, Config.MapGroundSize), Vector3.new(span, -2, 0) },
+		{ Vector3.new(60, 4, Config.MapGroundSize), Vector3.new(-span, -2, 0) },
+	}) do
+		Assets.Part(ground, data[1], CFrame.new(world(data[2])), SIDEWALK, Enum.Material.Concrete, "Border")
+	end
+
+	for r = 1, GRID do
+		for c = 1, GRID do
+			local letter = Plan.District(c, r)
+			local center = Plan.CellCenter(c, r)
+			for _, qx in ipairs({ -1, 1 }) do
+				for _, qz in ipairs({ -1, 1 }) do
+					local key = quadKey(c, r, qx, qz)
+					local pos = center + Vector3.new(qx * 30, -2, qz * 30)
+					local manhole = MANHOLES[key]
+					local quad
+					if manhole then
+						quad = Assets.Breakable(Assets.Part(ground, Vector3.new(60, 4, 60), CFrame.new(world(pos)),
+							MANHOLE_GREY, Enum.Material.Metal, "Manhole"), Config.ManholeHealth, "Metal")
+					else
+						quad = Assets.Breakable(Assets.Part(ground, Vector3.new(60, 4, 60), CFrame.new(world(pos)),
+							SIDEWALK, Enum.Material.Concrete, "Ground"), Config.GroundHealth, "Concrete")
+					end
+					quad:SetAttribute("Fixed", true)
+					QUADS[key] = quad
+
+					if not manhole then
+						local style = LOT[letter] or LOT.S
+						local lot = Assets.Breakable(Assets.Part(lots, Vector3.new(46, LOT_TOP, 46),
+							CFrame.new(world(center + Vector3.new(qx * 23, LOT_TOP / 2, qz * 23))),
+							style[1], style[2], "Lot"), Config.LotPieceHealth, "Concrete")
+						Assets.Attach(lot, quad)
+					end
+				end
+			end
+		end
+	end
+end
+
+local function hostFor(c, r, candidates)
+	for _, q in ipairs(candidates) do
+		local key = quadKey(c, r, q[1], q[2])
+		if not MANHOLES[key] then return QUADS[key] end
+	end
+	return QUADS[quadKey(c, r, candidates[1][1], candidates[1][2])]
 end
 
 local function buildRoads(map)
 	local roads = folder(map, "Roads")
-	local length = GRID * CELL
+	local length = CELL
 	for k = 1, GRID - 1 do
 		local ns = Plan.RoadWidth[Plan.NS[k]]
-		Assets.Part(roads, Vector3.new(ns, ROAD_TOP, length), CFrame.new(world(Vector3.new(Plan.Boundary(k), ROAD_TOP / 2, 0))),
-			ROAD, Enum.Material.Concrete, "RoadNS")
+		for r = 1, GRID do
+			local host = hostFor(k, r, { { 1, 1 }, { 1, -1 } })
+			local seg = Assets.Breakable(Assets.Part(roads, Vector3.new(ns, ROAD_TOP, length),
+				CFrame.new(world(Vector3.new(Plan.Boundary(k), ROAD_TOP / 2, Plan.CellCenter(1, r).Z))),
+				ROAD, Enum.Material.Concrete, "RoadNS"), Config.RoadSegmentHealth, "Concrete")
+			Assets.Attach(seg, host)
+		end
 
 		local ew = Plan.RoadWidth[Plan.EW[k]]
-		Assets.Part(roads, Vector3.new(length, ROAD_TOP, ew), CFrame.new(world(Vector3.new(0, ROAD_TOP / 2, Plan.Boundary(k)))),
-			ROAD, Enum.Material.Concrete, "RoadEW")
+		for c = 1, GRID do
+			local host = hostFor(c, k, { { 1, 1 }, { -1, 1 } })
+			local seg = Assets.Breakable(Assets.Part(roads, Vector3.new(length, ROAD_TOP, ew),
+				CFrame.new(world(Vector3.new(Plan.CellCenter(c, 1).X, ROAD_TOP / 2, Plan.Boundary(k)))),
+				ROAD, Enum.Material.Concrete, "RoadEW"), Config.RoadSegmentHealth, "Concrete")
+			Assets.Attach(seg, host)
+		end
 	end
 end
 
@@ -200,13 +282,6 @@ local function buildBoundary(map)
 	end)
 end
 
-local function buildLot(parent, center, letter)
-	local style = LOT[letter] or LOT.S
-	local h = Plan.LotHalf
-	return Assets.Part(parent, Vector3.new(h * 2, LOT_TOP, h * 2), CFrame.new(world(center + Vector3.new(0, LOT_TOP / 2, 0))),
-		style[1], style[2], "Lot")
-end
-
 -- Normal of the outside face a block sits on, or nil if the block is inside the tower
 local function facingNormal(x, z, width, depth)
 	if z == depth - 1 then return Vector3.new(0, 0, 1) end
@@ -229,30 +304,49 @@ end
 -- A stacked block tower. Windows, ledges, and rooftop parts follow fixed rules, so every round looks the same.
 local function buildTower(parent, base, spec)
 	local bs = FLOOR
+	local w, d = spec.width, spec.depth
 	local tint = spec.palette[spec.seed % #spec.palette + 1]
-	local corners, backCorners = {}, {}
+	local grid, corners, backCorners = {}, {}, {}
 
 	for floor = 0, spec.floors - 1 do
+		grid[floor] = {}
 		local health = math.max(40, Config.BlockHealth - floor * 8)
-		for x = 0, spec.width - 1 do
-			for z = 0, spec.depth - 1 do
-				local offset = Vector3.new((x - (spec.width - 1) / 2) * bs, floor * bs + bs / 2, (z - (spec.depth - 1) / 2) * bs)
-				local block = Assets.Part(parent, Vector3.new(bs, bs, bs), CFrame.new(world(base + offset)),
-					Visuals.BlockColor(tint, floor, spec.floors), spec.material, "Block")
-				Assets.Breakable(block, health, "Concrete")
+		for x = 0, w - 1 do
+			grid[floor][x] = {}
+			for z = 0, d - 1 do
+				local inside = x >= 1 and x <= w - 2 and z >= 1 and z <= d - 2
+				local doorway = z == d - 1 and x >= 1 and x <= w - 2
+				local hollow = floor == 0 and spec.interior and (inside or doorway)
 
-				if x == 0 and z == spec.depth - 1 then corners[floor] = block end
-				if x == 0 and z == 0 then backCorners[floor] = block end
+				if not hollow then
+					local offset = Vector3.new((x - (w - 1) / 2) * bs, floor * bs + bs / 2, (z - (d - 1) / 2) * bs)
+					local isVault = floor == 0 and spec.vault and x == 1 and z == 0
+					local block = Assets.Part(parent, Vector3.new(bs, bs, bs), CFrame.new(world(base + offset)),
+						isVault and VAULT_GOLD or Visuals.BlockColor(tint, floor, spec.floors),
+						spec.material, isVault and "Vault" or "Block")
+					if isVault then
+						Assets.Breakable(block, Config.VaultHealth, "Metal")
+					else
+						Assets.Breakable(block, health, "Concrete")
+					end
+					if floor == 1 and not grid[0][x][z] then
+						block:SetAttribute("Fixed", true)
+					end
+					grid[floor][x][z] = block
 
-				if floor == 0 then
-					Visuals.Overlay(block, Config.Visuals.TextureIds.Grime, Enum.NormalId.Front, Config.Visuals.StudsPerTile, 0.55)
-				elseif (floor + x * 2 + z) % 4 == 0 then
-					Visuals.Overlay(block, Config.Visuals.TextureIds.Noise, Enum.NormalId.Front, Config.Visuals.StudsPerTile, 0.7)
-				end
+					if x == 0 and z == d - 1 then corners[floor] = block end
+					if x == 0 and z == 0 then backCorners[floor] = block end
 
-				local normal = facingNormal(x, z, spec.width, spec.depth)
-				if normal and floor > 0 and (floor + x + z) % 3 ~= 0 then
-					addWindow(parent, block, normal, floor, x, z)
+					if floor == 0 then
+						Visuals.Overlay(block, Config.Visuals.TextureIds.Grime, Enum.NormalId.Front, Config.Visuals.StudsPerTile, 0.55)
+					elseif (floor + x * 2 + z) % 4 == 0 then
+						Visuals.Overlay(block, Config.Visuals.TextureIds.Noise, Enum.NormalId.Front, Config.Visuals.StudsPerTile, 0.7)
+					end
+
+					local normal = facingNormal(x, z, w, d)
+					if spec.windows ~= false and normal and floor > 0 and (floor + x + z) % 3 ~= 0 then
+						addWindow(parent, block, normal, floor, x, z)
+					end
 				end
 			end
 		end
@@ -263,12 +357,12 @@ local function buildTower(parent, base, spec)
 	if spec.ledges then
 		local ledgeColor = tint:Lerp(Color3.new(1, 1, 1), 0.25)
 		for floor = 1, spec.floors - 1 do
-			local front = Assets.Breakable(Assets.Part(parent, Vector3.new(spec.width * bs + 0.8, 0.5, 1),
-				CFrame.new(world(base + Vector3.new(0, floor * bs, spec.depth * bs / 2 + 0.5))), ledgeColor, spec.material, "Ledge"), 25, "Concrete")
+			local front = Assets.Breakable(Assets.Part(parent, Vector3.new(w * bs + 0.8, 0.5, 1),
+				CFrame.new(world(base + Vector3.new(0, floor * bs, d * bs / 2 + 0.5))), ledgeColor, spec.material, "Ledge"), 25, "Concrete")
 			Assets.Attach(front, corners[floor])
 
-			local back = Assets.Breakable(Assets.Part(parent, Vector3.new(spec.width * bs + 0.8, 0.5, 1),
-				CFrame.new(world(base + Vector3.new(0, floor * bs, -(spec.depth * bs / 2 + 0.5)))), ledgeColor, spec.material, "Ledge"), 25, "Concrete")
+			local back = Assets.Breakable(Assets.Part(parent, Vector3.new(w * bs + 0.8, 0.5, 1),
+				CFrame.new(world(base + Vector3.new(0, floor * bs, -(d * bs / 2 + 0.5)))), ledgeColor, spec.material, "Ledge"), 25, "Concrete")
 			Assets.Attach(back, backCorners[floor])
 		end
 	end
@@ -277,8 +371,8 @@ local function buildTower(parent, base, spec)
 		for _, floor in ipairs({ 3, 6 }) do
 			local anchor = corners[floor]
 			if anchor and floor < spec.floors then
-				local plank = Assets.Breakable(Assets.Part(parent, Vector3.new(spec.width * bs, 0.5, 1.5),
-					CFrame.new(world(base + Vector3.new(0, floor * bs + 0.5, spec.depth * bs / 2 + 0.8))),
+				local plank = Assets.Breakable(Assets.Part(parent, Vector3.new(w * bs, 0.5, 1.5),
+					CFrame.new(world(base + Vector3.new(0, floor * bs + 0.5, d * bs / 2 + 0.8))),
 					Color3.fromRGB(170, 130, 80), Enum.Material.Wood, "Scaffold"), 25, "Wood")
 				Assets.Attach(plank, anchor)
 			end
@@ -294,8 +388,8 @@ local function buildTower(parent, base, spec)
 	end
 
 	if spec.billboard then
-		Assets.Breakable(Assets.Part(parent, Vector3.new(spec.width * bs - 2, 6, 0.6),
-			CFrame.new(world(base + Vector3.new(0, roofY + 3, spec.depth * bs / 2 - 1))),
+		Assets.Breakable(Assets.Part(parent, Vector3.new(w * bs - 2, 6, 0.6),
+			CFrame.new(world(base + Vector3.new(0, roofY + 3, d * bs / 2 - 1))),
 			Color3.fromRGB(240, 240, 235), Enum.Material.SmoothPlastic, "Billboard"), 45, "Metal")
 	end
 
@@ -307,15 +401,53 @@ local function buildTower(parent, base, spec)
 		beacon.Shape = Enum.PartType.Ball
 		beacon.CanCollide = false
 	end
+
+	if spec.interior then
+		local function at(dx, dy, dz)
+			return CFrame.new(world(base + Vector3.new(dx, dy, dz)))
+		end
+		Assets.Part(parent, Vector3.new(12, 3, 2), at(0, 1.5, 4), Color3.fromRGB(120, 85, 55), Enum.Material.Wood, "Counter")
+		for _, x in ipairs({ -5, 5 }) do
+			Assets.Part(parent, Vector3.new(4, 2.5, 3), at(x, 1.25, -4), Color3.fromRGB(150, 110, 70), Enum.Material.Wood, "Desk")
+		end
+		local lamp = Assets.Part(parent, Vector3.new(3, 0.3, 3), at(0, 9.6, 0), Color3.fromRGB(255, 240, 200), Enum.Material.Neon, "CeilingLamp")
+		lamp.CanCollide = false
+		local light = Instance.new("PointLight")
+		light.Range = 16
+		light.Brightness = 1
+		light.Parent = lamp
+	end
+
+	if spec.vault then
+		Assets.Part(parent, Vector3.new(18, 3, 0.4), CFrame.new(world(base + Vector3.new(0, 12, d * bs / 2 + 0.4))),
+			VAULT_GOLD, Enum.Material.Neon, "BankSign")
+	end
+
+	if spec.fireEscape then
+		local faceX = w * bs / 2
+		for floor = 1, spec.floors - 1 do
+			local host = grid[floor - 1][w - 1][1]
+			local landing = Assets.Breakable(Assets.Part(parent, Vector3.new(8, 0.6, 8),
+				CFrame.new(world(base + Vector3.new(faceX + 4, floor * bs + 0.3, -5))),
+				Color3.fromRGB(90, 90, 96), Enum.Material.Metal, "FireEscape"), Config.FireEscapeHealth, "Metal")
+			Assets.Attach(landing, host)
+			Assets.Part(parent, Vector3.new(0.5, bs, 0.5),
+				CFrame.new(world(base + Vector3.new(faceX + 7.5, floor * bs + bs / 2, -1))),
+				Color3.fromRGB(90, 90, 96), Enum.Material.Metal, "FireEscapeRail")
+		end
+	end
+
+	return grid, w, d
 end
 
 local function buildDowntownCell(parent, center, c, r, landmark)
 	local key = c .. "," .. r
 	local seed = c * 10 + r
 	local materials = { Enum.Material.Concrete, Enum.Material.Granite, Enum.Material.SmoothPlastic }
-	buildTower(parent, center + Vector3.new(0, LOT_TOP, 0), {
-		width = 3,
-		depth = 3,
+	local isBank = key == Plan.Bank
+	local grid, w, d = buildTower(parent, center + Vector3.new(0, LOT_TOP, 0), {
+		width = 4,
+		depth = 4,
 		floors = Plan.Floors[key] or 8,
 		palette = TOWER_PALETTE,
 		material = materials[seed % #materials + 1],
@@ -325,24 +457,68 @@ local function buildDowntownCell(parent, center, c, r, landmark)
 		scaffold = Plan.Scaffold[key] == true,
 		units = true,
 		landmark = landmark,
+		interior = Plan.Interiors[key] == true or isBank,
+		vault = isBank,
+		fireEscape = Plan.FireEscapes[key] == true,
 	})
+	TOWERS[key] = { grid = grid, width = w, depth = d, center = center }
+end
+
+local MIDTOWN_SLOTS = { -30, 0, 30 }
+local ALLEY_LANES = { -15, 15 }
+local FENCE_EDGE = 44
+local FENCE_GAP = 6
+local FENCE_GREY = Color3.fromRGB(95, 100, 105)
+local ALLEY = Color3.fromRGB(60, 60, 64)
+
+local function buildFence(parent, center, pos, size)
+	local fence = Assets.Breakable(Assets.Part(parent, size, CFrame.new(world(center + pos)),
+		FENCE_GREY, Enum.Material.Metal, "Fence"), 30, "Metal")
+	fence.Transparency = 0.35
+	return fence
 end
 
 local function buildMidtownCell(parent, center, c, r)
-	local seed = c * 10 + r
-	buildTower(parent, center + Vector3.new(0, LOT_TOP, 0), {
-		width = 2,
-		depth = 2,
-		floors = 3 + (c + r) % 2,
-		palette = MIDTOWN_PALETTE,
-		material = (c + r) % 2 == 0 and Enum.Material.Concrete or Enum.Material.SmoothPlastic,
-		seed = seed,
-		ledges = false,
-	})
-
 	local base = center + Vector3.new(0, LOT_TOP, 0)
-	Assets.Tree(parent, CFrame.new(world(base + Vector3.new(-36, 0, -36))), TREE_GREEN)
-	Assets.Tree(parent, CFrame.new(world(base + Vector3.new(36, 0, 36))), TREE_GREEN)
+	local seed = c * 10 + r
+
+	for i, bx in ipairs(MIDTOWN_SLOTS) do
+		for j, bz in ipairs(MIDTOWN_SLOTS) do
+			local n = (i - 1) * 3 + j
+			buildTower(parent, base + Vector3.new(bx, 0, bz), {
+				width = 2,
+				depth = 2,
+				floors = 2 + (seed + n) % 2,
+				palette = MIDTOWN_PALETTE,
+				material = (seed + n) % 2 == 0 and Enum.Material.Concrete or Enum.Material.SmoothPlastic,
+				seed = seed * 10 + n,
+				ledges = false,
+				windows = false,
+			})
+		end
+	end
+
+	for _, lane in ipairs(ALLEY_LANES) do
+		paint(parent, Vector3.new(10, 0.1, FENCE_EDGE * 2), center + Vector3.new(lane, LOT_TOP + 0.05, 0), ALLEY, Enum.Material.Concrete, "Alley")
+		paint(parent, Vector3.new(FENCE_EDGE * 2, 0.1, 10), center + Vector3.new(0, LOT_TOP + 0.05, lane), ALLEY, Enum.Material.Concrete, "Alley")
+	end
+
+	local seg = FENCE_EDGE - FENCE_GAP
+	for _, edge in ipairs({ -1, 1 }) do
+		for _, side in ipairs({ -1, 1 }) do
+			local along = side * (FENCE_GAP + seg / 2)
+			buildFence(parent, center, Vector3.new(along, LOT_TOP + 2, edge * FENCE_EDGE), Vector3.new(seg, 4, 0.4))
+			buildFence(parent, center, Vector3.new(edge * FENCE_EDGE, LOT_TOP + 2, along), Vector3.new(0.4, 4, seg))
+		end
+	end
+
+	local props = {
+		{ Assets.Bin, 15, 36 }, { Assets.Crate, -15, -36 }, { Assets.FuelBarrel, -15, 36 },
+		{ Assets.Crate, 36, -15 }, { Assets.Bin, -36, 15 },
+	}
+	for _, prop in ipairs(props) do
+		prop[1](parent, CFrame.new(world(center + Vector3.new(prop[2], LOT_TOP, prop[3]))))
+	end
 end
 
 local function buildSuburbCell(parent, center, c, r)
@@ -461,7 +637,6 @@ local function buildDistricts(map)
 		for c = 1, GRID do
 			local letter = Plan.District(c, r)
 			local center = Plan.CellCenter(c, r)
-			buildLot(districts, center, letter)
 
 			if letter == "D" or letter == "L" then
 				buildDowntownCell(districts, center, c, r, letter == "L")
@@ -486,13 +661,13 @@ local function buildOverpass(map)
 	local z = Plan.Boundary(5)
 
 	Assets.Breakable(Assets.Part(overpass, Vector3.new(840, 2, 18), CFrame.new(world(Vector3.new(0, DECK_Y, z))),
-		Color3.fromRGB(150, 150, 150), Enum.Material.Concrete, "Overpass"), 200, "Concrete")
+		Color3.fromRGB(150, 150, 150), Enum.Material.Concrete, "Overpass"), 120, "Concrete")
 
 	for c = 2, GRID - 1 do
 		local x = Plan.CellCenter(c, 1).X
 		Assets.Breakable(Assets.Part(overpass, Vector3.new(3, DECK_Y - 1, 3),
 			CFrame.new(world(Vector3.new(x, (DECK_Y - 1) / 2, z))),
-			Color3.fromRGB(140, 140, 140), Enum.Material.Concrete, "OverpassPillar"), 150, "Concrete")
+			Color3.fromRGB(140, 140, 140), Enum.Material.Concrete, "OverpassPillar"), 60, "Concrete")
 	end
 
 	local run = math.sqrt(120 * 120 + DECK_Y * DECK_Y)
@@ -619,6 +794,8 @@ local function makeJumpPad(parent, position, forward)
 		local horizontal = pad.CFrame.LookVector * Config.JumpPadHorizontal
 		Remotes.Launch:FireClient(player, horizontal + Vector3.yAxis * Config.JumpPadForce)
 	end)
+
+	return pad
 end
 
 local function buildJumpPads(map)
@@ -651,6 +828,135 @@ local function buildSpawns(map)
 	local spawns = folder(map, "Spawns")
 	for i, v in ipairs(Plan.StreetSpawns) do
 		marker(spawns, v + Vector3.new(0, ROAD_TOP + 0.3, 0), "StreetSpawn" .. i, Vector3.new(4, 1, 4))
+	end
+end
+
+local function buildSkybridges(map)
+	local bridges = folder(map, "Skybridges")
+	for _, pair in ipairs(Plan.Skybridges) do
+		local a, b = TOWERS[pair[1]], TOWERS[pair[2]]
+		if a and b then
+			local delta = b.center - a.center
+			local dir = Vector3.new(delta.X, 0, delta.Z).Unit
+			local gap = delta.Magnitude - (a.width * FLOOR / 2 + b.width * FLOOR / 2)
+			local length = gap + 4
+			local mid = (a.center + b.center) / 2 + Vector3.new(0, BRIDGE_Y, 0)
+
+			local ax, az
+			if math.abs(dir.X) >= math.abs(dir.Z) then
+				ax = dir.X > 0 and a.width - 1 or 0
+				az = 1
+			else
+				ax = 1
+				az = dir.Z > 0 and a.depth - 1 or 0
+			end
+			local storey = a.grid[4]
+			local host = storey[ax] and storey[ax][az] or storey[0][0]
+
+			local cf = CFrame.lookAt(world(mid), world(mid) + dir)
+			local deck = Assets.Breakable(Assets.Part(bridges, Vector3.new(6, 2, length), cf,
+				Color3.fromRGB(120, 125, 130), Enum.Material.Metal, "Skybridge"), Config.SkybridgeHealth, "Metal")
+			Assets.Attach(deck, host)
+			for _, side in ipairs({ -3, 3 }) do
+				Assets.Part(bridges, Vector3.new(0.4, 2.4, length), cf * CFrame.new(side, 2.2, 0),
+					Color3.fromRGB(200, 200, 205), Enum.Material.Metal, "SkybridgeRail")
+			end
+		end
+	end
+end
+
+local function buildSewer(map)
+	local sewer = folder(map, "Sewer")
+	local floorY = Config.SewerFloorY
+	local length = GRID * CELL
+
+	Assets.Part(sewer, Vector3.new(length, 2, length), CFrame.new(world(Vector3.new(0, floorY - 1, 0))),
+		Color3.fromRGB(85, 88, 80), Enum.Material.Concrete, "SewerFloor")
+	local water = Assets.Part(sewer, Vector3.new(length, 0.4, length), CFrame.new(world(Vector3.new(0, floorY + 0.2, 0))),
+		Color3.fromRGB(60, 110, 90), Enum.Material.Glass, "SewerWater")
+	water.Transparency = 0.45
+	water.CanCollide = false
+
+	local wallH = Config.SewerWallHeight
+	local wallY = floorY + wallH / 2
+	local seg = (CELL - Config.SewerDoorway) / 2
+	local offset = Config.SewerDoorway / 2 + seg / 2
+
+	for k = 0, GRID do
+		local line = Plan.Boundary(k)
+		for r = 1, GRID do
+			local cz = Plan.CellCenter(1, r).Z
+			for _, side in ipairs({ -1, 1 }) do
+				Assets.Part(sewer, Vector3.new(2, wallH, seg), CFrame.new(world(Vector3.new(line, wallY, cz + side * offset))),
+					SEWER_WALL, Enum.Material.Concrete, "SewerWall")
+			end
+		end
+		for c = 1, GRID do
+			local cx = Plan.CellCenter(c, 1).X
+			for _, side in ipairs({ -1, 1 }) do
+				Assets.Part(sewer, Vector3.new(seg, wallH, 2), CFrame.new(world(Vector3.new(cx + side * offset, wallY, line))),
+					SEWER_WALL, Enum.Material.Concrete, "SewerWall")
+			end
+		end
+	end
+
+	local vents = folder(sewer, "Vents")
+	for _, m in ipairs(Plan.Manholes) do
+		local c, r, qx, qz = m[1], m[2], m[3], m[4]
+		local pos = Plan.CellCenter(c, r) + Vector3.new(qx * 30, floorY + 0.25, qz * 30)
+		local pad = makeJumpPad(vents, pos, Vector3.new(-qx, 0, -qz))
+		local light = Instance.new("PointLight")
+		light.Range = 18
+		light.Brightness = 1
+		light.Color = Color3.fromRGB(180, 255, 200)
+		light.Parent = pad
+	end
+end
+
+local function buildSpeedPads(map)
+	local pads = folder(map, "SpeedPads")
+	for _, sp in ipairs(Plan.SpeedPads) do
+		local axis, k, idx, dir = sp[1], sp[2], sp[3], sp[4]
+		local pos, forward, width
+		if axis == "NS" then
+			pos = Vector3.new(Plan.Boundary(k), ROAD_TOP + 0.25, Plan.CellCenter(1, idx).Z)
+			forward = Vector3.new(0, 0, dir)
+			width = Plan.RoadWidth[Plan.NS[k]]
+		else
+			pos = Vector3.new(Plan.CellCenter(idx, 1).X, ROAD_TOP + 0.25, Plan.Boundary(k))
+			forward = Vector3.new(dir, 0, 0)
+			width = Plan.RoadWidth[Plan.EW[k]]
+		end
+		local cf = CFrame.lookAt(world(pos), world(pos) + forward)
+		local pad = Assets.Part(pads, Vector3.new(width - 6, 0.3, 10), cf,
+			Color3.fromRGB(255, 150, 40), Enum.Material.Neon, "SpeedPad")
+		pad.CanCollide = false
+		pad.Transparency = 0.1
+		Pads.MakeSpeed(pad)
+	end
+end
+
+local function teleportPad(parent, spot)
+	local pos = Plan.At(spot[1], spot[2], spot[3], spot[4]) + Vector3.new(0, LOT_TOP + 0.2, 0)
+	local pad = Assets.Part(parent, Vector3.new(0.4, 8, 8), CFrame.new(world(pos)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(180, 90, 255), Enum.Material.Neon, "TeleportPad")
+	pad.Shape = Enum.PartType.Cylinder
+	pad.CanCollide = false
+	return pad
+end
+
+local function buildTeleports(map)
+	local pads = folder(map, "TeleportPads")
+	for _, pair in ipairs(Plan.TeleportPads) do
+		Pads.LinkTeleport(teleportPad(pads, pair[1]), teleportPad(pads, pair[2]))
+	end
+end
+
+local function buildNpcs(map)
+	local npcs = folder(map, "Npcs")
+	for i, spot in ipairs(Plan.Npcs) do
+		local pos = Plan.At(spot[1], spot[2], spot[3], spot[4]) + Vector3.new(0, LOT_TOP, 0)
+		Npcs.Spawn(npcs, CFrame.new(world(pos)), i)
 	end
 end
 
@@ -691,11 +997,16 @@ function MapBuilder.Build()
 	buildSignals(map)
 	buildBoundary(map)
 	buildDistricts(map)
+	buildSkybridges(map)
 	buildOverpass(map)
+	buildSewer(map)
 	buildVehicles(map)
 	buildLamps(map)
 	buildCannons(map)
 	buildJumpPads(map)
+	buildSpeedPads(map)
+	buildTeleports(map)
+	buildNpcs(map)
 	buildSpawns(map)
 
 	return map

@@ -237,14 +237,34 @@ function Assets.House(parent, cf, wallColor, roofColor)
 	local m = model(parent, "House")
 	local body = Assets.Breakable(Assets.Part(m, Vector3.new(14, 9, 14), cf * CFrame.new(0, 4.5, 0),
 		wallColor, Enum.Material.Brick, "HouseBody"), 80, "Concrete")
-	Assets.Breakable(Assets.Part(m, Vector3.new(15.6, 1.4, 15.6), cf * CFrame.new(0, 9.7, 0),
-		roofColor, Enum.Material.Slate, "HouseRoof"), 40, "Concrete")
+
+	local pitch = math.atan2(4, 7.2)
+	local slope = math.sqrt(7.2 * 7.2 + 4 * 4)
+	for _, side in ipairs({ -1, 1 }) do
+		local slab = Assets.Breakable(Assets.Part(m, Vector3.new(slope, 0.8, 15.6),
+			cf * CFrame.new(side * 3.7, 11.2, 0) * CFrame.Angles(0, 0, -side * pitch),
+			roofColor, Enum.Material.Slate, "HouseRoof"), 40, "Concrete")
+		Assets.Attach(slab, body)
+	end
+	Assets.Attach(Assets.Breakable(Assets.Part(m, Vector3.new(2, 4, 2), cf * CFrame.new(4.5, 13, -4),
+		Color3.fromRGB(120, 80, 70), Enum.Material.Brick, "Chimney"), 35, "Concrete"), body)
+
+	Assets.Part(m, Vector3.new(2.6, 4.4, 0.3), cf * CFrame.new(0, 2.2, 7.15), Color3.fromRGB(110, 70, 40), Enum.Material.Wood, "HouseDoor")
+	for _, x in ipairs({ -3.6, 3.6 }) do
+		Assets.Attach(Assets.Breakable(Assets.Part(m, Vector3.new(0.5, 4.6, 0.5), cf * CFrame.new(x, 2.3, 9.5),
+			Color3.fromRGB(235, 230, 220), Enum.Material.Wood, "PorchPost"), 20, "Wood"), body)
+	end
+	Assets.Attach(Assets.Breakable(Assets.Part(m, Vector3.new(8.6, 0.5, 4.6), cf * CFrame.new(0, 4.8, 9.2),
+		roofColor, Enum.Material.Slate, "PorchRoof"), 25, "Concrete"), body)
+	Assets.Attach(Assets.Breakable(Assets.Part(m, Vector3.new(4, 0.6, 1.4), cf * CFrame.new(0, 0.3, 11.2),
+		Color3.fromRGB(175, 170, 165), Enum.Material.Concrete, "PorchStep"), 20, "Concrete"), body)
 
 	for _, x in ipairs({ -3.6, 3.6 }) do
 		Assets.Attach(Assets.Breakable(Assets.Part(m, Vector3.new(2.6, 2.6, 0.2), cf * CFrame.new(x, 5.5, 7.1),
 			Color3.fromRGB(150, 200, 230), Enum.Material.Glass, "HouseWindow"), 25, "Glass"), body)
 	end
-	Assets.Part(m, Vector3.new(2, 4, 0.2), cf * CFrame.new(0, 2, 7.1), Color3.fromRGB(110, 70, 40), Enum.Material.Wood, "HouseDoor")
+	Assets.Attach(Assets.Breakable(Assets.Part(m, Vector3.new(0.2, 2.6, 2.6), cf * CFrame.new(7.1, 5.5, 0),
+		Color3.fromRGB(150, 200, 230), Enum.Material.Glass, "HouseWindow"), 25, "Glass"), body)
 	return m
 end
 
