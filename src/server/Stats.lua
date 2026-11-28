@@ -1,4 +1,4 @@
--- Player stats: Destruction score (leaderboard) and upgrade bonuses from DNA capsules.
+-- Destruction score (leaderboard) and upgrade bonuses from DNA capsules.
 local Config = require(game.ReplicatedStorage.Shared.Config)
 local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
 
@@ -12,8 +12,7 @@ table.sort(STAT_NAMES)
 
 local function getDestructionValue(player)
 	local folder = player:FindFirstChild("leaderstats")
-	local value = folder and folder:FindFirstChild("Destruction")
-	return value
+	return folder and folder:FindFirstChild("Destruction")
 end
 
 local function bonusAttribute(stat)
@@ -37,11 +36,18 @@ function Stats.Notify(player)
 	})
 end
 
--- Applies walk speed and jump power from the current upgrade bonuses
+-- Applies speed and jump from upgrades. A mounted player can't move.
 function Stats.ApplyCharacter(player)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not humanoid then return end
+
+	if player:GetAttribute("Mounted") then
+		humanoid.WalkSpeed = 0
+		humanoid.JumpPower = 0
+		return
+	end
+
 	humanoid.WalkSpeed = Config.BaseWalkSpeed * Stats.GetMultiplier(player, "Speed")
 	humanoid.JumpPower = Config.BaseJumpPower * Stats.GetMultiplier(player, "JumpHeight")
 end
@@ -70,7 +76,6 @@ function Stats.GetDestruction(player)
 	return destruction and destruction.Value or 0
 end
 
--- Picks a random stat and a tier weighted by rarity
 function Stats.RollUpgrade()
 	local stat = STAT_NAMES[math.random(#STAT_NAMES)]
 
@@ -92,7 +97,6 @@ function Stats.RollUpgrade()
 	return stat, chosen
 end
 
--- Adds the upgrade to the player's bonuses and returns the amount gained
 function Stats.ApplyUpgrade(player, stat, tier)
 	local amount = Config.UpgradeStats[stat].base * tier.multiplier
 	local current = player:GetAttribute(bonusAttribute(stat)) or 0

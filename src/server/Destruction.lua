@@ -1,6 +1,9 @@
--- Server-authoritative explosions. Breaks blocks into shards (glass, wood, concrete),
--- collapses blocks above the blast, knocks back and ragdolls other players,
--- and rocket-launches the attacker when they blast close to themselves.
+-- Server-authoritative explosions. Blocks break with Voronoi-style fracture, explosives chain,
+-- blocks above a blast collapse, players are knocked back or ragdolled, and the attacker
+-- is rocket-launched by their own close blasts.
+--
+-- Options: Kind ("Default", "Rocket", "Smash") controls visuals.
+--          NoSelfPush stops the attacker from being launched by their own blast.
 local Workspace = game:GetService("Workspace")
 local Debris = game:GetService("Debris")
 local CollectionService = game:GetService("CollectionService")
@@ -32,45 +35,86 @@ local function trackDebris(part)
 	Debris:AddItem(part, Config.DebrisLifetime)
 end
 
--- Splits a part into shards that fly away from the blast, then removes the original
-local function shatter(part, origin, count)
-	local parent = part.Parent
+-- Voronoi-style fracture. Random seed points are placed inside the part. A grid of samples
+-- is assigned to its nearest seed, and each seed's samples become one shard. Shards fly outward.
+local function fracture(part, origin, seedCount)
 	local size = part.Size
+	local res = Config.FragmentGrid
 
-	for _ = 1, count do
-		local shard = Instance.new("Part")
-		shard.Name = "Shard"
-		shard.Size = Vector3.new(
-			math.max(0.3, size.X * (0.25 + math.random() * 0.25)),
-			math.max(0.3, size.Y * (0.25 + math.random() * 0.25)),
-			math.max(0.3, size.Z * (0.25 + math.random() * 0.25))
+	local seeds = {}
+	for i = 1, seedCount do
+		seeds[i] = Vector3.new(
+			(math.random() - 0.5) * size.X,
+			(math.random() - 0.5) * size.Y,
+			(math.random() - 0.5) * size.Z
 		)
-		shard.Color = part.Color
-		shard.Material = part.Material
-		shard.Transparency = part.Transparency
+	end
 
-		local position = part.Position + Vector3.new(
-			(math.random() - 0.5) * size.X * 0.7,
-			(math.random() - 0.5) * size.Y * 0.7,
-			(math.random() - 0.5) * size.Z * 0.7
-		)
-		shard.CFrame = CFrame.new(position) * CFrame.Angles(
-			math.random() * math.pi,
-			math.random() * math.pi,
-			math.random() * math.pi
-		)
-		shard.Parent = parent
+	local groups = {}
+	for i = 1, seedCount do
+		groups[i] = { count = 0, sum = Vector3.zero, minP = nil, maxP = nil }
+	end
 
-		local away = position - origin
-		local dir = away.Magnitude > 0.01 and away.Unit or Vector3.yAxis
-		shard.AssemblyLinearVelocity = dir * math.random(25, 55) + Vector3.new(0, math.random(5, 20), 0)
-		shard.AssemblyAngularVelocity = Vector3.new(
-			math.random(-15, 15),
-			math.random(-15, 15),
-			math.random(-15, 15)
-		)
+	for ix = 0, res - 1 do
+		for iy = 0, res - 1 do
+			for iz = 0, res - 1 do
+				local p = Vector3.new(
+					((ix + 0.5) / res - 0.5) * size.X,
+					((iy + 0.5) / res - 0.5) * size.Y,
+					((iz + 0.5) / res - 0.5) * size.Z
+				)
 
-		trackDebris(shard)
+				local best, bestDist = 1, math.huge
+				for i, seed in ipairs(seeds) do
+					local d = (p - seed).Magnitude
+					if d < bestDist then
+						best, bestDist = i, d
+					end
+				end
+
+				local g = groups[best]
+				g.count += 1
+				g.sum += p
+				g.minP = g.minP and g.minP:Min(p) or p
+				g.maxP = g.maxP and g.maxP:Max(p) or p
+			end
+		end
+	end
+
+	local cell = Vector3.new(size.X / res, size.Y / res, size.Z / res)
+
+	for _, g in ipairs(groups) do
+		if g.count > 0 then
+			local span = g.maxP - g.minP
+			local center = (g.minP + g.maxP) / 2
+			local shardSize = Vector3.new(
+				math.max(0.3, math.max(span.X, cell.X * 0.9)),
+				math.max(0.3, math.max(span.Y, cell.Y * 0.9)),
+				math.max(0.3, math.max(span.Z, cell.Z * 0.9))
+			)
+
+			local worldPos = part.CFrame:PointToWorldSpace(center)
+
+			local shard = Instance.new("Part")
+			shard.Name = "Shard"
+			shard.Size = shardSize
+			shard.Color = part.Color
+			shard.Material = part.Material
+			shard.Transparency = part.Transparency
+			shard.CFrame = CFrame.new(worldPos) * part.CFrame.Rotation
+			shard.Parent = part.Parent
+
+			local away = worldPos - origin
+			local dir = away.Magnitude > 0.01 and away.Unit or Vector3.yAxis
+			shard.AssemblyLinearVelocity = dir * math.random(20, 50) + Vector3.new(0, math.random(5, 18), 0)
+			shard.AssemblyAngularVelocity = Vector3.new(
+				math.random(-12, 12),
+				math.random(-12, 12),
+				math.random(-12, 12)
+			)
+
+			trackDebris(shard)
+		end
 	end
 
 	part:Destroy()
@@ -82,43 +126,62 @@ local function breakBlock(part, origin)
 	CollectionService:RemoveTag(part, "Breakable")
 
 	local breakType = part:GetAttribute("BreakType") or "Concrete"
-	local count = 4
-	if breakType == "Glass" then
-		count = 8
-	elseif breakType == "Wood" then
-		count = 5
-	end
-
-	shatter(part, origin, count)
+	local count = Config.FragmentCounts[breakType] or Config.FragmentCounts.Concrete
+	fracture(part, origin, count)
 end
 
-function Destruction.Explode(position, radius, damage, attacker)
-	-- Visual explosion from the engine. BlastPressure is zero so damage comes from our code.
-	local explosion = Instance.new("Explosion")
-	explosion.Position = position
-	explosion.BlastRadius = radius
-	explosion.BlastPressure = 0
-	explosion.DestroyJointRadiusPercent = 0
-	explosion.ExplosionType = Enum.ExplosionType.NoCraters
-	explosion.Parent = Workspace
+function Destruction.Explode(position, radius, damage, attacker, options)
+	options = options or {}
+	local kind = options.Kind or "Default"
+
+	-- Engine explosion for the visual layer only. BlastPressure is zero, so damage comes from this code.
+	if kind ~= "Smash" then
+		local explosion = Instance.new("Explosion")
+		explosion.Position = position
+		explosion.BlastRadius = radius
+		explosion.BlastPressure = 0
+		explosion.DestroyJointRadiusPercent = 0
+		explosion.ExplosionType = Enum.ExplosionType.NoCraters
+		explosion.Parent = Workspace
+	end
 
 	local attackerCharacter = attacker and attacker.Character
 	local totalDealt = 0
 	local hitCharacters = {}
+	local detonations = {}
 
-	-- Damage blocks with falloff
 	for _, part in ipairs(Workspace:GetPartBoundsInRadius(position, radius)) do
-		if CollectionService:HasTag(part, "Breakable") and not part:GetAttribute("Broken") then
-			local falloff = math.max(1 - (part.Position - position).Magnitude / radius, 0.15)
-			local damageToPart = damage * falloff
-			local health = part:GetAttribute("Health") or Config.BlockHealth
+		local isBreakable = CollectionService:HasTag(part, "Breakable")
+		local isExplosive = CollectionService:HasTag(part, "Explosive")
 
-			totalDealt += math.min(damageToPart, health)
-			health -= damageToPart
-			part:SetAttribute("Health", health)
+		if isBreakable or isExplosive then
+			if not part:GetAttribute("Broken") then
+				local falloff = math.max(1 - (part.Position - position).Magnitude / radius, 0.15)
+				local damageToPart = damage * falloff
+				local health = part:GetAttribute("Health") or Config.BlockHealth
 
-			if health <= 0 then
-				breakBlock(part, position)
+				totalDealt += math.min(damageToPart, health)
+				health -= damageToPart
+				part:SetAttribute("Health", health)
+				if attacker then
+					part:SetAttribute("LastAttackerId", attacker.UserId)
+				end
+
+				if health <= 0 then
+					if isExplosive then
+						part:SetAttribute("Broken", true)
+						CollectionService:RemoveTag(part, "Explosive")
+						table.insert(detonations, {
+							part = part,
+							position = part.Position,
+							radius = part:GetAttribute("ExplosionRadius") or 12,
+							damage = part:GetAttribute("ExplosionDamage") or 80,
+							attackerId = part:GetAttribute("LastAttackerId"),
+						})
+					else
+						breakBlock(part, position)
+					end
+				end
 			end
 		else
 			local model = part:FindFirstAncestorOfClass("Model")
@@ -128,7 +191,14 @@ function Destruction.Explode(position, radius, damage, attacker)
 		end
 	end
 
-	-- Collapse: anchored blocks above the blast in range lose their support and fall
+	-- Explosives that went off: fracture them, then detonate deferred to avoid deep recursion
+	for _, d in ipairs(detonations) do
+		fracture(d.part, d.position, Config.FragmentCounts.Explosive)
+		local attackerPlayer = d.attackerId and Players:GetPlayerByUserId(d.attackerId) or nil
+		task.defer(Destruction.Explode, d.position, d.radius, d.damage, attackerPlayer, { Kind = "Default" })
+	end
+
+	-- Collapse: anchored blocks above the blast lose support and fall
 	for _, part in ipairs(Workspace:GetPartBoundsInRadius(position, radius * 1.5)) do
 		if part.Anchored and part.Position.Y > position.Y + 1 and CollectionService:HasTag(part, "Breakable") then
 			part.Anchored = false
@@ -138,16 +208,16 @@ function Destruction.Explode(position, radius, damage, attacker)
 
 	-- Push and damage characters
 	for character in pairs(hitCharacters) do
+		local isSelf = character == attackerCharacter
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		local root = character:FindFirstChild("HumanoidRootPart")
 
-		if humanoid and root and humanoid.Health > 0 then
+		if humanoid and root and humanoid.Health > 0 and not (isSelf and options.NoSelfPush) then
 			local offset = root.Position - position
 			local closeness = math.clamp(1 - offset.Magnitude / radius, 0, 1)
 
 			if closeness > 0 then
-				if character == attackerCharacter then
-					-- Rocket jump: full 3D direction, so blasts below launch you upward
+				if isSelf then
 					local dir = offset.Magnitude > 0.1 and offset.Unit or Vector3.yAxis
 					Remotes.Launch:FireClient(attacker, dir * Config.SelfBlastForce * closeness)
 				else
@@ -173,7 +243,6 @@ function Destruction.Explode(position, radius, damage, attacker)
 					end
 
 					if ragdolled then
-						-- Ragdoll is server-owned, so set velocity on the server
 						root.AssemblyLinearVelocity = impulse
 					elseif victim then
 						Remotes.Launch:FireClient(victim, impulse)
@@ -187,7 +256,7 @@ function Destruction.Explode(position, radius, damage, attacker)
 		Stats.AddDestruction(attacker, totalDealt)
 	end
 
-	Remotes.ExplosionFx:FireAllClients(position, radius)
+	Remotes.ExplosionFx:FireAllClients(position, radius, kind)
 	return totalDealt
 end
 

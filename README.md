@@ -1,55 +1,62 @@
 # Destruction Simulator Reborn
 
-A Roblox round-based destruction game. Blast a procedurally generated city with a cannon,
-collect DNA capsules for random upgrades, and ragdoll other players to sabotage them.
+A round-based destruction game set in a sealed city floating in the sky. Players wait in a lobby,
+get dropped into the city, blast it apart with cannons, held items, and explosives, collect DNA
+capsules for upgrades, and ragdoll each other.
 
 ## Project layout
 
-    default.project.json          Rojo project (maps folders to Roblox services)
-    src/shared/Config.lua         All tunable numbers, including tiers and upgrade stats
-    src/shared/Remotes.lua        RemoteEvents, created by the server
-    src/server/init.server.lua    Server entry point
-    src/server/Rounds.lua         Round loop: waiting, intermission, round, results
-    src/server/MapBuilder.lua     Ground, buildings with glass windows, crates, spawns
-    src/server/Destruction.lua    Explosions, shattering, collapse, knockback, rocket jumps
+    default.project.json          Rojo project
+    src/shared/Config.lua         All tunable numbers, tiers, items, sky position, and visuals
+    src/shared/Remotes.lua        RemoteEvents
+    src/server/init.server.lua    Entry point and remote routing
+    src/server/Rounds.lua         Lobby, round loop, teleporting players into the city
+    src/server/MapBuilder.lua     Sky city, sealed walls and ceiling, lobby, props, lamps, trees
+    src/server/Visuals.lua        Color gradients, noise, texture overlays, lighting
+    src/server/Destruction.lua    Voronoi-style fracture, explosives, chain reactions, knockback
+    src/server/Cannons.lua        Mounting and firing street cannons
+    src/server/Weapons.lua        Hammer, Rocket Launcher, Dynamite
+    src/server/Capsules.lua       DNA capsules and upgrade rolls
+    src/server/Stats.lua          Destruction score and upgrade application
     src/server/Ragdoll.lua        Ragdoll with cooldown and server-owned physics
-    src/server/Items.lua          Cannon tool, cannon firing, DNA capsules
-    src/server/Stats.lua          Destruction score, upgrade rolls, speed and jump application
-    src/client/init.client.lua    HUD, cannon input, launches, wiring
+    src/server/Util.lua           Shared helpers (street position lookup)
+    src/client/init.client.lua    HUD, input, launches, wiring
     src/client/Effects.lua        Explosion visuals and camera shake
-    src/client/SlotMachine.lua    Upgrade reel shown on capsule pickup
-
-## Upgrades
-
-Each DNA capsule rolls one upgrade: a random stat (Speed, JumpHeight, RagdollTime, BlastPower)
-at a random tier weighted by rarity:
-
-| Tier      | Chance | Multiplier |
-|-----------|--------|------------|
-| Common    | 60%    | x1         |
-| Rare      | 28%    | x1.8       |
-| Legendary | 10%    | x3         |
-| God       | 2%     | x5         |
-
-Upgrades reset each round. Change the values in `Config.lua`.
+    src/client/SlotMachine.lua    Upgrade reel
 
 ## Setup
 
-Follow the Rojo steps from the earlier guide: run `rojo serve` in this folder and connect from Studio.
-If Rojo is already running, your changes sync automatically.
+Use the Rojo steps from the earlier guide. Run `rojo serve` in this folder and connect from Studio.
+
+## Map
+
+- The city sits at `Config.MapOrigin` (y = 500). The lobby is at the origin.
+- Walls and a ceiling seal the city. A kill plane sits below it as a safety net.
+- Round start teleports every player to a random street spawn in the city.
+
+## Breaking
+
+Blocks break with Voronoi-style fracture. Random seed points are placed in each block, every
+sample is assigned to its nearest seed, and each seed becomes one shard. Piece counts are set in
+`Config.FragmentCounts` per material.
+
+## Adding textures
+
+1. Upload PNGs as Decals in Studio's Asset Manager.
+2. Paste the `rbxassetid://` IDs into `Config.Visuals.TextureIds`.
+3. Rebuild the round. Empty values are skipped.
 
 ## Testing checklist
 
-- Blasting near yourself launches you. Blasting below you launches you higher.
-- Windows shatter into glass shards when hit. Crates splinter and concrete blocks break apart.
-- Blocks above a blast collapse when their support is removed.
-- Picking up a capsule plays the slot reel and lands on a stat and tier.
-- Speed and jump changes take effect right away and persist until the round resets.
-- Ragdolls last longer after upgrading RagdollTime.
+- The lobby loads, and everyone is sent into the city when the round starts.
+- The city is sealed: you can't leave the walls or pass through the ceiling.
+- Blocks break into irregular, Voronoi-shaped shards instead of simple boxes.
+- Windows, ledges, lamps, trees, and lit windows show up around the city.
+- Cannons, tankers, barrels, hammer, rockets, and dynamite still work.
 
 ## Known limits
 
-- Physics-heavy destruction is the main performance risk. Test with 10+ players.
-- No sound yet. Explosions are visual only.
-- Launch uses client-side velocity for non-ragdolled players, so it may feel slightly different from ragdoll knockback.
-- Map is generated in code. Hand-built maps are a good next step.
+- Roblox has no built-in Voronoi mesh fracture for Parts. The shards are boxes fitted to Voronoi
+  regions, which look irregular but aren't exact convex cells. True cells would need EditableMesh.
+- Many breakable parts and lights can lower frame rates. Test with 10+ players.
+- Texture overlays need uploaded images.

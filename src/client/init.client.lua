@@ -1,9 +1,7 @@
--- Client-only: HUD, explosion feedback, cannon input, rocket-jump launches, and upgrade slot reel.
+-- Client-only: HUD, explosion feedback, item and cannon input, rocket-jump launches, and the upgrade reel.
 local Players = game:GetService("Players")
-local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Effects = require(script.Effects)
 local SlotMachine = require(script.SlotMachine)
@@ -58,11 +56,11 @@ end)
 
 -- Explosions
 
-Remotes.ExplosionFx.OnClientEvent:Connect(function(position, radius)
-	Effects.Explosion(position, radius)
+Remotes.ExplosionFx.OnClientEvent:Connect(function(position, radius, kind)
+	Effects.Explosion(position, radius, kind)
 end)
 
--- Launches from explosions (rocket jumps, and knockback on players who aren't ragdolled)
+-- Launches from explosions (rocket jumps and knockback on players who aren't ragdolled)
 
 Remotes.Launch.OnClientEvent:Connect(function(impulse)
 	local character = player.Character
@@ -76,18 +74,18 @@ Remotes.Launch.OnClientEvent:Connect(function(impulse)
 	end
 end)
 
--- Upgrade slot reel
+-- Upgrade reel
 
 Remotes.SlotRoll.OnClientEvent:Connect(function(stat, tierName, amount)
 	task.spawn(SlotMachine.Play, stat, tierName, amount)
 end)
 
--- Cannon input: when the Cannon tool is equipped, clicking sends the aim point
+-- Item input: clicking with a held item sends the aim point. Mounted cannons use the same remote.
 
 local function hookTool(child)
-	if not child:IsA("Tool") or child.Name ~= "Cannon" then return end
+	if not child:IsA("Tool") or not child:GetAttribute("ItemType") then return end
 	child.Activated:Connect(function()
-		Remotes.FireCannon:FireServer(mouse.Hit.Position)
+		Remotes.UseItem:FireServer(mouse.Hit.Position)
 	end)
 end
 
@@ -102,3 +100,9 @@ if player.Character then
 	onCharacter(player.Character)
 end
 player.CharacterAdded:Connect(onCharacter)
+
+mouse.Button1Down:Connect(function()
+	if player:GetAttribute("Mounted") then
+		Remotes.UseItem:FireServer(mouse.Hit.Position)
+	end
+end)

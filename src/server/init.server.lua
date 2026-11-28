@@ -4,22 +4,27 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 
 local Remotes = require(Shared.Remotes)
 local Stats = require(script.Stats)
-local Items = require(script.Items)
 local Rounds = require(script.Rounds)
+local Cannons = require(script.Cannons)
+local Weapons = require(script.Weapons)
+local Visuals = require(script.Visuals)
+
+Visuals.SetupLighting()
 
 local function onPlayerAdded(player)
 	Stats.Setup(player)
 
-	local function onCharacterAdded(character)
-		task.spawn(Items.GiveCannon, player)
-		character:WaitForChild("Humanoid", 5)
-		Stats.ApplyCharacter(player)
-	end
+	player.CharacterAdded:Connect(function(character)
+		task.spawn(function()
+			character:WaitForChild("Humanoid", 5)
+			Stats.ApplyCharacter(player)
+		end)
+		Rounds.OnCharacterAdded(player, character)
+	end)
 
-	player.CharacterAdded:Connect(onCharacterAdded)
-	if player.Character then
-		onCharacterAdded(player.Character)
-	end
+	player.CharacterRemoving:Connect(function()
+		Cannons.Forget(player)
+	end)
 
 	Rounds.SendState(player)
 end
@@ -30,11 +35,18 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 
 Players.PlayerRemoving:Connect(function(player)
-	Items.Forget(player)
+	Cannons.Forget(player)
 end)
 
-Remotes.FireCannon.OnServerEvent:Connect(function(player, aim)
-	Items.HandleFire(player, aim)
+-- One remote handles both held items and mounted cannons
+Remotes.UseItem.OnServerEvent:Connect(function(player, aim)
+	if typeof(aim) ~= "Vector3" then return end
+
+	if player:GetAttribute("Mounted") then
+		Cannons.Fire(player, aim)
+	else
+		Weapons.Use(player, aim)
+	end
 end)
 
 Rounds.Start()

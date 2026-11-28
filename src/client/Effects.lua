@@ -1,4 +1,4 @@
--- Layered explosion visuals and camera shake. Purely cosmetic, so it lives on the client.
+-- Explosion visuals and camera shake. Purely cosmetic, so this runs on the client.
 local Debris = game:GetService("Debris")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -73,11 +73,11 @@ local function tween(object, duration, goals, style, direction)
 	):Play()
 end
 
-local function sparks(position, count)
+local function sparks(position, count, color)
 	local anchor = anchorAt(position)
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	emitter.Color = ColorSequence.new(Color3.fromRGB(255, 230, 140), Color3.fromRGB(255, 110, 30))
+	emitter.Color = color or ColorSequence.new(Color3.fromRGB(255, 230, 140), Color3.fromRGB(255, 110, 30))
 	emitter.LightEmission = 1
 	emitter.Lifetime = NumberRange.new(0.4, 0.9)
 	emitter.Speed = NumberRange.new(30, 75)
@@ -89,11 +89,11 @@ local function sparks(position, count)
 	emitter:Emit(count)
 end
 
-local function smokePuff(position, count, radius)
+local function smokePuff(position, count, radius, color)
 	local anchor = anchorAt(position)
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	emitter.Color = ColorSequence.new(Color3.fromRGB(90, 85, 80), Color3.fromRGB(45, 42, 40))
+	emitter.Color = color or ColorSequence.new(Color3.fromRGB(90, 85, 80), Color3.fromRGB(45, 42, 40))
 	emitter.Transparency = NumberSequence.new(0.2, 1)
 	emitter.Lifetime = NumberRange.new(1.5, 2.8)
 	emitter.Speed = NumberRange.new(radius * 0.4, radius * 0.9)
@@ -104,26 +104,10 @@ local function smokePuff(position, count, radius)
 	emitter:Emit(count)
 end
 
--- Main entry point
-
-function Effects.Explosion(position, radius)
-	local r = math.max(radius, 4)
-
-	-- White-hot flash core
-	local flash = makeSphere(position, Color3.new(1, 1, 1), Enum.Material.Neon, 0, r * 0.5)
-	tween(flash, 0.15, { Size = Vector3.one * r * 1.5, Transparency = 1 })
-
-	-- Orange fireball
-	local fire = makeSphere(position, Color3.fromRGB(255, 140, 40), Enum.Material.Neon, 0.1, r * 0.6)
-	tween(fire, 0.6, { Size = Vector3.one * r * 2.2, Transparency = 1 })
-
-	-- Dark smoke lagging behind the fire
-	local smoke = makeSphere(position, Color3.fromRGB(60, 55, 50), Enum.Material.SmoothPlastic, 0.3, r * 0.8)
-	tween(smoke, 1.2, { Size = Vector3.one * r * 2.6, Transparency = 1 }, Enum.EasingStyle.Sine)
-
-	-- Ground shockwave ring
+local function groundRing(position, r, color)
 	local rayResult = Workspace:Raycast(position + Vector3.new(0, 2, 0), Vector3.new(0, -40, 0))
 	local groundPosition = rayResult and rayResult.Position or position
+
 	local ring = Instance.new("Part")
 	ring.Name = "ShockwaveRing"
 	ring.Shape = Enum.PartType.Cylinder
@@ -132,15 +116,61 @@ function Effects.Explosion(position, radius)
 	ring.CanQuery = false
 	ring.CanTouch = false
 	ring.Material = Enum.Material.Neon
-	ring.Color = Color3.fromRGB(255, 220, 160)
+	ring.Color = color
 	ring.Transparency = 0.2
 	ring.Size = Vector3.new(0.3, 2, 2)
 	ring.CFrame = CFrame.new(groundPosition + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90))
 	ring.Parent = Workspace
 	Debris:AddItem(ring, 1)
 	tween(ring, 0.5, { Size = Vector3.new(0.3, r * 3, r * 3), Transparency = 1 })
+end
 
-	-- Light flash that fades out
+local function shakeFor(position, r, strength)
+	local distance = (camera.CFrame.Position - position).Magnitude
+	local influence = math.clamp(1 - distance / (r * 5), 0, 1)
+	if influence > 0 then
+		Effects.Shake(influence * strength, 0.5)
+	end
+end
+
+-- Kind-specific visuals
+
+local function smash(position, r)
+	local dust = makeSphere(position, Color3.fromRGB(190, 175, 150), Enum.Material.SmoothPlastic, 0.4, r * 0.5)
+	tween(dust, 0.8, { Size = Vector3.one * r * 2, Transparency = 1 }, Enum.EasingStyle.Sine)
+	smokePuff(position, 12, r * 0.6, ColorSequence.new(Color3.fromRGB(190, 175, 150), Color3.fromRGB(140, 130, 115)))
+	groundRing(position, r * 0.7, Color3.fromRGB(230, 215, 180))
+	shakeFor(position, r, 0.6)
+end
+
+local function rocket(position, r)
+	local flash = makeSphere(position, Color3.new(1, 1, 1), Enum.Material.Neon, 0, r * 0.6)
+	tween(flash, 0.15, { Size = Vector3.one * r * 1.6, Transparency = 1 })
+
+	local fire = makeSphere(position, Color3.fromRGB(255, 120, 40), Enum.Material.Neon, 0.05, r * 0.7)
+	tween(fire, 0.7, { Size = Vector3.one * r * 2.4, Transparency = 1 })
+
+	local smoke = makeSphere(position, Color3.fromRGB(70, 65, 60), Enum.Material.SmoothPlastic, 0.3, r * 0.8)
+	tween(smoke, 1.4, { Size = Vector3.one * r * 2.8, Transparency = 1 }, Enum.EasingStyle.Sine)
+
+	groundRing(position, r, Color3.fromRGB(255, 200, 120))
+	sparks(position, 70)
+	smokePuff(position, 25, r)
+	shakeFor(position, r, 1.8)
+end
+
+local function standard(position, r)
+	local flash = makeSphere(position, Color3.new(1, 1, 1), Enum.Material.Neon, 0, r * 0.5)
+	tween(flash, 0.15, { Size = Vector3.one * r * 1.5, Transparency = 1 })
+
+	local fire = makeSphere(position, Color3.fromRGB(255, 140, 40), Enum.Material.Neon, 0.1, r * 0.6)
+	tween(fire, 0.6, { Size = Vector3.one * r * 2.2, Transparency = 1 })
+
+	local smoke = makeSphere(position, Color3.fromRGB(60, 55, 50), Enum.Material.SmoothPlastic, 0.3, r * 0.8)
+	tween(smoke, 1.2, { Size = Vector3.one * r * 2.6, Transparency = 1 }, Enum.EasingStyle.Sine)
+
+	groundRing(position, r, Color3.fromRGB(255, 220, 160))
+
 	local anchor = anchorAt(position)
 	local light = Instance.new("PointLight")
 	light.Color = Color3.fromRGB(255, 170, 80)
@@ -151,12 +181,17 @@ function Effects.Explosion(position, radius)
 
 	sparks(position, 60)
 	smokePuff(position, 20, r)
+	shakeFor(position, r, 1.5)
+end
 
-	-- Shake scales with how close the camera is
-	local distance = (camera.CFrame.Position - position).Magnitude
-	local influence = math.clamp(1 - distance / (r * 5), 0, 1)
-	if influence > 0 then
-		Effects.Shake(influence * 1.5, 0.5)
+function Effects.Explosion(position, radius, kind)
+	local r = math.max(radius, 4)
+	if kind == "Smash" then
+		smash(position, r)
+	elseif kind == "Rocket" then
+		rocket(position, r)
+	else
+		standard(position, r)
 	end
 end
 
